@@ -26,6 +26,28 @@ const relDate = s => {
 const moneyFmt = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 0 });
 const money = n => moneyFmt.format(+n || 0);
 const sum = (arr, k) => arr.reduce((a, x) => a + (+x[k] || 0), 0);
+/* KDV + tevkifat: base = KDV hariç tutar, kdv = oran (%), tev = '3/10' gibi */
+const KDV_OPTS = [['20', '%20'], ['10', '%10'], ['1', '%1'], ['0', 'KDV yok']];
+const TEV_OPTS = [['', 'Tevkifat yok'], ['2/10', '2/10'], ['3/10', '3/10'], ['4/10', '4/10'], ['5/10', '5/10'], ['7/10', '7/10'], ['9/10', '9/10']];
+function tax(base, kdv, tev) {
+  base = +base || 0;
+  const r = (kdv === '' || kdv == null) ? 0 : (+kdv || 0) / 100;
+  const [a, b] = String(tev || '').split('/').map(Number);
+  const t = a && b ? a / b : 0;
+  const kdvAmt = Math.round(base * r * 100) / 100;
+  const tevAmt = Math.round(kdvAmt * t * 100) / 100;
+  return { base, kdvAmt, total: base + kdvAmt, tevAmt, net: base + kdvAmt - tevAmt };
+}
+const clientNet = c => tax(c.fee, c.kdv ?? '0', c.tev).net;
+function taxLine(base, kdv, tev) {
+  const x = tax(base, kdv, tev);
+  if (!x.base) return '';
+  return `${money(x.base)} + KDV ${money(x.kdvAmt)} = ${money(x.total)}${x.tevAmt ? ` · Tevkifat −${money(x.tevAmt)}` : ''}<br><b>Hesaba yatacak: ${money(x.net)}</b>`;
+}
+function feeText(c) {
+  if (!c.fee) return '';
+  return +c.kdv ? `${money(c.fee)} + KDV` : money(c.fee);
+}
 const parseNum = v => {
   v = String(v ?? '').replace(/\s|₺|TL/gi, '');
   if (!v) return 0;
@@ -76,7 +98,7 @@ const ic = {
 /* ---------------- veri ---------------- */
 function normalize(d) {
   d = d && typeof d === 'object' ? d : {};
-  for (const k of ['clients', 'tasks', 'meetings', 'invoices', 'expenses']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['clients', 'tasks', 'meetings', 'invoices', 'expenses', 'debts']) if (!Array.isArray(d[k])) d[k] = [];
   d.version = 1;
   return d;
 }
@@ -140,6 +162,7 @@ function vOzet() {
     .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
   const tasks = openTasks().filter(x => x.due && x.due <= addDays(t, 3)).sort((a, b) => a.due.localeCompare(b.due));
   const fu = followups().filter(m => m.nextDate <= addDays(t, 14));
+  const debtsDue = db.debts.filter(x => debtLeft(x) > 0 && x.due && x.due <= addDays(t, 30)).sort((a, b) => a.due.localeCompare(b.due));
   const now = new Date();
   const dateStr = `${now.getDate()} ${MONTHS[now.getMonth()]}, ${now.toLocaleDateString('tr-TR', { weekday: 'long' })}`;
 
@@ -167,6 +190,9 @@ function vOzet() {
   <h2 class="sec">Beklenen ödemeler <button data-act="go" data-tab="finans">Tümü</button></h2>
   <div class="list">${payments.length ? payments.map(i => invRow(i)).join('') : empty('Bekleyen ödeme yok')}</div>
 
+  ${debtsDue.length ? `<h2 class="sec">Ödenecek borçlar <button data-act="go" data-tab="borclar">Tümü</button></h2>
+  <div class="list">${debtsDue.map(debtRow).join('')}</div>` : ''}
+
   <h2 class="sec">Takip edilecek görüşmeler <button data-act="go" data-tab="gorusmeler">Tümü</button></h2>
   <div class="list">${fu.length ? fu.map(followRow).join('') : empty('Planlanmış takip yok')}</div>
   `;
@@ -175,7 +201,7 @@ function vOzet() {
 function vMusteriler() {
   const counts = { tumu: db.clients.length, aktif: 0, aday: 0, pasif: 0 };
   db.clients.forEach(c => counts[c.status] = (counts[c.status] || 0) + 1);
-  const monthly = sum(db.clients.filter(c => c.status === 'aktif'), 'fee');
+  const monthly = db.clients.filter(c => c.status === 'aktif').reduce((a, c) => a + clientNet(c), 0);
   return `
   ${header('Müşteriler', `${counts.aktif} aktif · aylık ${money(monthly)}`, addBtn('newClient'))}
   <input class="search" type="search" placeholder="Ara: isim, yetkili, telefon…" value="${esc(st.q)}" data-input="q" autocomplete="off">
@@ -201,7 +227,7 @@ function clientList() {
     return `<button class="row" data-act="openClient" data-id="${c.id}">
       <div class="avatar">${esc(initials(c.name))}</div>
       <div class="main"><div class="t">${esc(c.name)}</div><div class="s">${esc(sub)}${ot ? ` · ${ot} açık iş` : ''}</div></div>
-      <div class="end">${c.fee ? `<span class="amt">${money(c.fee)}</span>` : ''}${late ? badge('bad', 'Ödeme gecikti') : unpaid.length ? badge('warn', unpaid.length + ' bekleyen') : badge(k, l)}</div>
+      <div class="end">${c.fee ? `<span class="amt">${money(clientNet(c))}</span>` : ''}${late ? badge('bad', 'Ödeme gecikti') : unpaid.length ? badge('warn', unpaid.length + ' bekleyen') : badge(k, l)}</div>
     </button>`;
   }).join('');
 }
@@ -234,7 +260,9 @@ function vClient() {
     </div>
     <div class="facts">
       <div><div class="l">Yetkili</div><div class="v">${esc(c.contact || '—')}</div></div>
-      <div><div class="l">Aylık ücret</div><div class="v">${c.fee ? money(c.fee) : '—'}</div></div>
+      <div><div class="l">Aylık ücret</div><div class="v">${c.fee ? feeText(c) : '—'}</div></div>
+      ${c.fee && clientNet(c) !== +c.fee ? `<div><div class="l">Hesaba yatan / ay</div><div class="v">${money(clientNet(c))}</div></div>
+      <div><div class="l">Ödeme günü</div><div class="v">${c.billingDay ? 'Ayın ' + c.billingDay + '’i' : '—'}</div></div>` : ''}
       <div><div class="l">Tahsil edilen (toplam)</div><div class="v" style="color:var(--good)">${money(paid)}</div></div>
       <div><div class="l">Bekleyen alacak</div><div class="v" style="color:${open ? 'var(--warn)' : 'inherit'}">${money(open)}</div></div>
     </div>
@@ -330,7 +358,7 @@ function vGorusmeler() {
           return `<div class="pcard">
             <button style="text-align:left;width:100%" data-act="openClient" data-id="${c.id}">
               <div class="t">${esc(c.name)}</div>
-              <div class="s">${lm ? 'Son görüşme: ' + esc(relDate(lm.date)) : 'Görüşme yok'}${c.fee ? ' · ' + money(c.fee) + '/ay' : ''}</div>
+              <div class="s">${lm ? 'Son görüşme: ' + esc(relDate(lm.date)) : 'Görüşme yok'}${c.fee ? ' · ' + money(clientNet(c)) + '/ay' : ''}</div>
             </button>
             <div class="acts">
               <button data-act="newMeeting" data-client="${c.id}">+ Görüşme</button>
@@ -424,8 +452,91 @@ function vFinans() {
   ${body}`;
 }
 
-const views = { ozet: vOzet, musteriler: vMusteriler, isler: vIsler, gorusmeler: vGorusmeler, finans: vFinans };
-const tabTitle = t => ({ ozet: 'Özet', musteriler: 'Müşteriler', isler: 'İşler', gorusmeler: 'Görüşmeler', finans: 'Finans' }[t]);
+/* ---------------- borçlar (kişi ve şahıslara) ---------------- */
+const debtPaid = x => sum(x.payments || [], 'amount');
+const debtLeft = x => Math.max(0, (+x.amount || 0) - debtPaid(x));
+function debtRow(x) {
+  const left = debtLeft(x), done = left <= 0, paid = debtPaid(x);
+  const late = !done && x.due && x.due < today();
+  const sub = [x.note, paid && !done ? `${money(paid)} ödendi` : '', done && x.payments?.length ? 'Kapandı ' + relDate(x.payments[x.payments.length - 1].date) : ''].filter(Boolean).join(' · ');
+  return `<div class="row ${done ? 'done' : ''}">
+    <button class="main" style="text-align:left" data-act="editDebt" data-id="${x.id}">
+      <div class="t">${esc(x.person)}</div>
+      <div class="s">${!done && x.due ? `<span class="badge ${late ? 'bad' : x.due <= addDays(today(), 7) ? 'warn' : ''}">${esc(relDate(x.due))}</span> ` : ''}${esc(sub)}</div>
+    </button>
+    <div class="end"><span class="amt" style="${done ? '' : 'color:var(--bad)'}">${money(done ? x.amount : left)}</span>
+    ${done ? '' : `<button class="paybtn" data-act="payDebt" data-id="${x.id}">Öde</button>`}</div>
+  </div>`;
+}
+function vBorclar() {
+  const open = db.debts.filter(x => debtLeft(x) > 0).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
+  const closed = db.debts.filter(x => debtLeft(x) <= 0).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const total = open.reduce((a, x) => a + debtLeft(x), 0);
+  const byPerson = {};
+  open.forEach(x => { const k = x.person.trim(); byPerson[k] = (byPerson[k] || 0) + debtLeft(x); });
+  const people = Object.entries(byPerson).sort((a, b) => b[1] - a[1]);
+  return `
+  ${header('Borçlar', open.length ? `Toplam kalan borç ${money(total)}` : 'Kişi ve şahıslara olan borçlar', addBtn('newDebt'))}
+  ${people.length > 1 ? `<div class="card" style="padding:12px 14px;margin-bottom:14px">${people.map(([n, v]) => `<div style="display:flex;justify-content:space-between;padding:3px 0"><span>${esc(n)}</span><b>${money(v)}</b></div>`).join('')}</div>` : ''}
+  <h2 class="sec" style="margin-top:6px">Ödenecek</h2>
+  <div class="list">${open.length ? open.map(debtRow).join('') : empty('Açık borç yok. + ile ekle.')}</div>
+  ${closed.length ? `<h2 class="sec">Kapanan borçlar</h2><div class="list">${closed.map(debtRow).join('')}</div>` : ''}`;
+}
+function debtForm(x) {
+  const isNew = !x;
+  const pays = x?.payments || [];
+  const hist = pays.length ? `<div class="card" style="padding:12px 14px;margin-bottom:14px"><div style="font-weight:700;margin-bottom:6px">Yapılan ödemeler</div>${pays.map((p, i) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0"><span>${esc(fmtDate(p.date))}</span><span><b>${money(p.amount)}</b> <button type="button" class="link" data-delpay="${i}" style="color:var(--bad);margin-left:8px">Sil</button></span></div>`).join('')}<div style="display:flex;justify-content:space-between;border-top:1px solid var(--line);margin-top:6px;padding-top:6px"><span>Kalan</span><b>${money(debtLeft(x))}</b></div></div>` : '';
+  const ov = formSheet({
+    title: isNew ? 'Yeni borç' : 'Borcu düzenle',
+    data: x || { date: today() },
+    topHTML: hist,
+    fields: [
+      { name: 'person', label: 'Kime borçlusun', req: true, ph: 'Ad Soyad' },
+      { type: 'row', fields: [
+        { name: 'amount', label: 'Borç tutarı (₺)', type: 'money', req: true },
+        { name: 'date', label: 'Alındığı tarih', type: 'date' },
+      ] },
+      { name: 'due', label: 'Geri ödeme tarihi', type: 'date', hint: 'İsteğe bağlı; yaklaşınca Özet’te görünür' },
+      { name: 'note', label: 'Açıklama', ph: 'Örn. ekipman için borç' },
+      CAL_FIELD('Geri ödeme gününde iPhone Takvimi hatırlatır'),
+    ],
+    onSave(o) {
+      const cal = o.cal; delete o.cal;
+      let rec = x, msg = 'Kaydedildi';
+      if (isNew) { rec = { id: uid(), payments: [], ...o }; db.debts.push(rec); msg = 'Borç eklendi'; }
+      else Object.assign(x, o);
+      if (cal) msg = (rec.due ? calendarAdd([calDebt(rec)]) : 'Takvim için geri ödeme tarihi gir') || msg;
+      return msg;
+    },
+    onDelete: isNew ? null : () => { db.debts = db.debts.filter(y => y.id !== x.id); },
+    deleteMsg: 'Bu borç kaydı ve ödemeleri silinsin mi?',
+  });
+  ov.querySelectorAll('[data-delpay]').forEach(b => b.addEventListener('click', () => {
+    if (!confirm('Bu ödeme silinsin mi?')) return;
+    x.payments.splice(+b.dataset.delpay, 1); save(); closeSheet(); render(); debtForm(x);
+  }));
+}
+function payDebtForm(x) {
+  formSheet({
+    title: 'Ödeme yap',
+    data: { amount: debtLeft(x), date: today() },
+    topHTML: `<div class="help" style="margin-bottom:12px"><b>${esc(x.person)}</b> · kalan borç ${money(debtLeft(x))}. Kısmi ödeme yapıyorsan tutarı değiştir.</div>`,
+    fields: [
+      { type: 'row', fields: [
+        { name: 'amount', label: 'Ödenen tutar (₺)', type: 'money', req: true },
+        { name: 'date', label: 'Tarih', type: 'date' },
+      ] },
+    ],
+    onSave(o) {
+      x.payments = x.payments || [];
+      x.payments.push({ amount: o.amount, date: o.date || today() });
+      return debtLeft(x) > 0 ? `${money(o.amount)} ödendi · kalan ${money(debtLeft(x))}` : 'Borç kapandı ✓';
+    },
+  });
+}
+
+const views = { ozet: vOzet, musteriler: vMusteriler, isler: vIsler, gorusmeler: vGorusmeler, borclar: vBorclar, finans: vFinans };
+const tabTitle = t => ({ ozet: 'Özet', musteriler: 'Müşteriler', isler: 'İşler', gorusmeler: 'Görüşmeler', borclar: 'Borçlar', finans: 'Finans' }[t]);
 
 function render() {
   $('#main').innerHTML = st.clientId ? vClient() : views[st.tab]();
@@ -451,6 +562,7 @@ const clientOpts = (emptyLabel) => [...(emptyLabel ? [['', emptyLabel]] : [['', 
 
 function fieldHTML(f, v) {
   if (f.type === 'row') return `<div class="two">${f.fields.map(x => fieldHTML(x, f.data?.[x.name])).join('')}</div>`;
+  if (f.type === 'calc') return `<div class="taxcalc" data-calc="${f.calc.join(',')}"></div>`;
   const id = 'f_' + f.name;
   const val = v ?? f.def ?? '';
   const hint = f.hint ? `<div class="hint">${esc(f.hint)}</div>` : '';
@@ -473,7 +585,7 @@ function fieldHTML(f, v) {
   }
   return `<div class="field ${f.req ? 'req' : ''}"><label for="${id}">${esc(f.label)}</label>${input}${hint}</div>`;
 }
-function flatFields(fields) { return fields.flatMap(f => f.type === 'row' ? f.fields : [f]); }
+function flatFields(fields) { return fields.flatMap(f => f.type === 'row' ? f.fields : f.type === 'calc' ? [] : [f]); }
 
 function formSheet({ title, fields, data = {}, onSave, onDelete, deleteMsg, topHTML = '' }) {
   fields.forEach(f => { if (f.type === 'row') f.data = data; });
@@ -483,6 +595,12 @@ function formSheet({ title, fields, data = {}, onSave, onDelete, deleteMsg, topH
     ${onDelete ? `<button type="button" class="btn danger block" data-del style="margin-top:8px">Sil</button>` : ''}</div>
   </form>`);
   const form = $('form', ov);
+  const calc = $('[data-calc]', ov);
+  if (calc) {
+    const [b, k, t] = calc.dataset.calc.split(',');
+    const upd = () => { const h = taxLine(parseNum(form.elements[b].value), form.elements[k].value, form.elements[t].value); calc.innerHTML = h; calc.hidden = !h; };
+    form.addEventListener('input', upd); form.addEventListener('change', upd); upd();
+  }
   form.addEventListener('submit', e => {
     e.preventDefault();
     const o = {};
@@ -506,7 +624,7 @@ function formSheet({ title, fields, data = {}, onSave, onDelete, deleteMsg, topH
 /* ---------------- formlar ---------------- */
 function clientForm(c, preset = {}) {
   const isNew = !c;
-  const data = c || { status: 'aktif', billingDay: 5, ...preset };
+  const data = c ? { kdv: '0', ...c } : { status: 'aktif', billingDay: 5, kdv: '20', ...preset };
   formSheet({
     title: isNew ? (data.status === 'aday' ? 'Yeni aday' : 'Yeni müşteri') : 'Müşteriyi düzenle',
     data,
@@ -523,9 +641,14 @@ function clientForm(c, preset = {}) {
         { name: 'email', label: 'E-posta', type: 'email' },
       ] },
       { type: 'row', fields: [
-        { name: 'fee', label: 'Aylık ücret (₺)', type: 'money' },
+        { name: 'fee', label: 'Aylık ücret, KDV hariç (₺)', type: 'money' },
         { name: 'billingDay', label: 'Ödeme günü', type: 'int', ph: '5', hint: 'Ayın kaçında ödenir' },
       ] },
+      { type: 'row', fields: [
+        { name: 'kdv', label: 'KDV', type: 'select', options: KDV_OPTS },
+        { name: 'tev', label: 'Tevkifat', type: 'select', options: TEV_OPTS },
+      ] },
+      { type: 'calc', name: '_calc', calc: ['fee', 'kdv', 'tev'] },
       { name: 'startDate', label: 'Başlangıç tarihi', type: 'date' },
       { name: 'notes', label: 'Notlar', type: 'textarea', ph: 'Sözleşme detayları, tercihler…' },
     ],
@@ -622,13 +745,18 @@ function invoiceForm(i, preset = {}) {
   const c = preset.clientId && client(preset.clientId);
   formSheet({
     title: isNew ? 'Yeni fatura' : 'Faturayı düzenle',
-    data: i || { period: p, issueDate: today(), dueDate: today(), amount: c?.fee || '', ...preset },
+    data: i ? { base: i.base ?? i.amount, kdv: i.base != null ? (i.kdv ?? '0') : '0', tev: i.tev || '', ...i } : { period: p, issueDate: today(), dueDate: today(), base: c?.fee || '', kdv: c ? (c.kdv ?? '0') : '20', tev: c?.tev || '', ...preset },
     fields: [
       { name: 'clientId', label: 'Müşteri', type: 'select', req: true, options: clientOpts() },
       { type: 'row', fields: [
-        { name: 'amount', label: 'Tutar (₺)', type: 'money', req: true },
+        { name: 'base', label: 'Tutar, KDV hariç (₺)', type: 'money', req: true },
         { name: 'period', label: 'Dönem (ay)', type: 'month', req: true },
       ] },
+      { type: 'row', fields: [
+        { name: 'kdv', label: 'KDV', type: 'select', options: KDV_OPTS },
+        { name: 'tev', label: 'Tevkifat', type: 'select', options: TEV_OPTS },
+      ] },
+      { type: 'calc', name: '_calc', calc: ['base', 'kdv', 'tev'] },
       { type: 'row', fields: [
         { name: 'issueDate', label: 'Fatura tarihi', type: 'date' },
         { name: 'dueDate', label: 'Son ödeme', type: 'date' },
@@ -641,6 +769,7 @@ function invoiceForm(i, preset = {}) {
     ],
     onSave(o) {
       const cal = o.cal; delete o.cal;
+      o.amount = tax(o.base, o.kdv, o.tev).net;
       if (o.paid && !o.paidDate) o.paidDate = today();
       if (!o.paid) o.paidDate = '';
       let rec = i, msg;
@@ -655,7 +784,10 @@ function invoiceForm(i, preset = {}) {
   const form = $('#sheet-root form');
   form.elements.clientId.addEventListener('change', e => {
     const cc = client(e.target.value);
-    if (cc?.fee && !form.elements.amount.value) form.elements.amount.value = String(cc.fee).replace('.', ',');
+    if (!cc) return;
+    if (cc.fee && !form.elements.base.value) form.elements.base.value = String(cc.fee).replace('.', ',');
+    form.elements.kdv.value = cc.kdv ?? '0'; form.elements.tev.value = cc.tev || '';
+    form.dispatchEvent(new Event('change'));
   });
 }
 function expenseForm(e) {
@@ -820,6 +952,7 @@ function icsEvent({ id, title, date, time = '09:00', desc = '' }) {
 }
 const calTask = t => ({ id: t.id, title: `İş: ${t.title}`, date: t.due || today(), time: '09:00', desc: [t.clientId ? 'Müşteri: ' + clientName(t.clientId) : '', t.notes].filter(Boolean).join('\n') });
 const calFollow = m => ({ id: m.id, title: `Takip: ${clientName(m.clientId)} – ${m.nextStep || 'görüşme'}`, date: m.nextDate, time: '10:00', desc: `Son görüşme (${fmtDate(m.date)}): ${m.summary || ''}` });
+const calDebt = x => ({ id: x.id, title: `Borç ödemesi: ${x.person} ${money(debtLeft(x))}`, date: x.due, time: '10:00', desc: `${x.note || 'Borç'}. Ödeyince uygulamada “Öde” ile işaretle.` });
 const calInvoice = i => ({ id: i.id, title: `Ödeme günü: ${clientName(i.clientId)} ${money(i.amount)}`, date: i.dueDate, time: '10:00', desc: `${fmtMonth(i.period)} faturası${i.no ? ' · No ' + i.no : ''}. Para geldiyse uygulamada “Ödendi” işaretle.` });
 function calendarAdd(items, name = 'aren-hatirlatma.ics') {
   if (!items.length) return 'Takvime eklenecek kayıt yok';
@@ -838,6 +971,7 @@ function calendarAll() {
     ...db.tasks.filter(x => x.status !== 'done' && x.due && x.due >= t).map(calTask),
     ...db.meetings.filter(m => m.nextDate && !m.nextDone && m.nextDate >= t).map(calFollow),
     ...db.invoices.filter(i => !i.paid && i.dueDate && i.dueDate >= t).map(calInvoice),
+    ...db.debts.filter(x => debtLeft(x) > 0 && x.due && x.due >= t).map(calDebt),
   ], `aren-tum-hatirlatmalar-${t}.ics`);
 }
 
@@ -846,7 +980,8 @@ function attentionCount() {
   const t = today();
   return db.invoices.filter(i => !i.paid && i.dueDate && i.dueDate < t).length
     + db.tasks.filter(x => x.status !== 'done' && x.due && x.due <= t).length
-    + db.meetings.filter(m => m.nextDate && !m.nextDone && m.nextDate <= t).length;
+    + db.meetings.filter(m => m.nextDate && !m.nextDone && m.nextDate <= t).length
+    + db.debts.filter(x => debtLeft(x) > 0 && x.due && x.due <= t).length;
 }
 function updateBadge() {
   if (!('setAppBadge' in navigator)) return;
@@ -924,9 +1059,11 @@ async function buildAccountantZip(p) {
   }
   expRows.push([], ['', 'TOPLAM', '', csvNum(s.spent), '', '']);
   const inv = [...s.inv].sort((a, b) => (a.issueDate || '').localeCompare(b.issueDate || ''));
-  const invRows = [['Fatura no', 'Müşteri', 'Dönem', 'Fatura tarihi', 'Son ödeme', 'Tutar (TL)', 'Durum', 'Ödeme tarihi', 'Açıklama'],
-    ...inv.map(i => [i.no || '', clientName(i.clientId), i.period, i.issueDate || '', i.dueDate || '', csvNum(i.amount), i.paid ? 'Ödendi' : 'Ödenmedi', i.paidDate || '', i.note || '']),
-    [], ['', 'TOPLAM', '', '', '', csvNum(s.billed), `Tahsil: ${csvNum(s.collected)}`, '', '']];
+  const ix = i => i.base != null ? tax(i.base, i.kdv, i.tev) : { base: +i.amount || 0, kdvAmt: 0, total: +i.amount || 0, tevAmt: 0, net: +i.amount || 0 };
+  const T = k => inv.reduce((a, i) => a + ix(i)[k], 0);
+  const invRows = [['Fatura no', 'Müşteri', 'Dönem', 'Fatura tarihi', 'Son ödeme', 'Matrah (TL)', 'KDV oranı', 'KDV (TL)', 'Fatura toplamı (TL)', 'Tevkifat', 'Tevkif edilen KDV (TL)', 'Tahsil edilecek (TL)', 'Durum', 'Ödeme tarihi', 'Açıklama'],
+    ...inv.map(i => { const x = ix(i); return [i.no || '', clientName(i.clientId), i.period, i.issueDate || '', i.dueDate || '', csvNum(x.base), i.base != null && +i.kdv ? '%' + i.kdv : '', csvNum(x.kdvAmt), csvNum(x.total), i.tev || '', csvNum(x.tevAmt), csvNum(i.amount), i.paid ? 'Ödendi' : 'Ödenmedi', i.paidDate || '', i.note || '']; }),
+    [], ['', 'TOPLAM', '', '', '', csvNum(T('base')), '', csvNum(T('kdvAmt')), csvNum(T('total')), '', csvNum(T('tevAmt')), csvNum(s.billed), `Tahsil: ${csvNum(s.collected)}`, '', '']];
   const byCat = {};
   exp.forEach(e => byCat[e.category || 'Diğer'] = (byCat[e.category || 'Diğer'] || 0) + (+e.amount || 0));
   const summary = [
@@ -1000,7 +1137,7 @@ function genInvoices(p) {
     if (c.status !== 'aktif' || !(c.fee > 0)) continue;
     if (db.invoices.some(i => i.clientId === c.id && i.period === p)) continue;
     const d = Math.min(Math.max(1, parseInt(c.billingDay, 10) || 1), days);
-    db.invoices.push({ id: uid(), clientId: c.id, period: p, amount: c.fee, issueDate: `${p}-01`, dueDate: `${p}-${pad(d)}`, paid: false, paidDate: '', no: '', note: `${fmtMonth(p)} hizmet bedeli` });
+    db.invoices.push({ id: uid(), clientId: c.id, period: p, base: c.fee, kdv: c.kdv ?? '0', tev: c.tev || '', amount: clientNet(c), issueDate: `${p}-01`, dueDate: `${p}-${pad(d)}`, paid: false, paidDate: '', no: '', note: `${fmtMonth(p)} hizmet bedeli` });
     n++;
   }
   save(); render();
@@ -1083,6 +1220,17 @@ function settings() {
       const d = JSON.parse(await f.text());
       if (!d || !Array.isArray(d.clients)) throw new Error('format');
       const n = d.clients.length;
+      if (d.merge) {
+        const has = (k, x) => db[k].some(y => y.id === x.id);
+        const add = {};
+        for (const k of ['clients', 'tasks', 'meetings', 'invoices', 'expenses', 'debts']) add[k] = (d[k] || []).filter(x => x && x.id && !has(k, x));
+        const tot = Object.values(add).reduce((a, x) => a + x.length, 0);
+        if (!tot) { toast('Bu dosyadaki kayıtlar zaten ekli'); return; }
+        if (!confirm(`${add.clients.length} müşteri, ${add.tasks.length} iş, ${add.invoices.length} fatura${add.debts.length ? ', ' + add.debts.length + ' borç' : ''} mevcut verilerine eklenecek. Var olan hiçbir şey silinmez. Devam?`)) return;
+        for (const k in add) db[k].push(...add[k]);
+        save(); closeSheet(); st.clientId = null; render(); toast(`${tot} kayıt eklendi`);
+        return;
+      }
       if (!confirm(`Yedekte ${n} müşteri var. Mevcut verilerin yerine yüklensin mi?`)) return;
       const fl = d.files && typeof d.files === 'object' ? d.files : null;
       delete d.files;
@@ -1153,6 +1301,9 @@ const acts = {
     save(); render(); toast(i.paid ? `${money(i.amount)} tahsil edildi ✓` : 'Ödenmedi olarak işaretlendi');
   },
   newExpense: () => expenseForm(null),
+  newDebt: () => debtForm(null),
+  editDebt: d => debtForm(byId('debts', d.id)),
+  payDebt: d => payDebtForm(byId('debts', d.id)),
   accountant: d => accountantSheet(d.v || st.month),
   uploadReceipt: () => $('#receiptInput').click(),
   goReceipts: () => { st.tab = 'finans'; st.finF = 'gider'; st.clientId = null; render(); $('#main').scrollTo(0, 0); },

@@ -201,7 +201,7 @@ h2.sec button { text-transform: none; letter-spacing: 0; font-size: 15px; color:
 .row.done .t { text-decoration: line-through; color: var(--ink-3); }
 
 .paybtn {
-  font-size: 13px; font-weight: 650; padding: 6px 10px; border-radius: 10px;
+  font-size: 12px; font-weight: 650; padding: 6px 9px; border-radius: 10px; max-width: 96px; line-height: 1.2; white-space: normal;
   background: var(--accent); color: #fff;
 }
 @media (prefers-color-scheme: dark) { .paybtn { color: #0d1f1a; } }

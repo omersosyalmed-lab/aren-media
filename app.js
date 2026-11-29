@@ -381,14 +381,14 @@ function invRow(i, showPeriod = false) {
   const [k, l] = invStatus(i);
   const sub = showPeriod
     ? `${fmtMonth(i.period)}${i.no ? ' · No ' + i.no : ''}`
-    : (i.paid ? `Geldi ${relDate(i.paidDate)}` : i.dueDate ? `Vade ${relDate(i.dueDate)}` : 'Vade girilmedi');
+    : (i.paid ? `Para geldi: ${fmtDate(i.paidDate)}` : i.dueDate ? `Son ödeme: ${fmtDate(i.dueDate)}` : 'Vade girilmedi');
   return `<div class="row">
     <button class="main" style="text-align:left" data-act="editInvoice" data-id="${i.id}">
       <div class="t">${esc(showPeriod ? (i.note || 'Fatura') : clientName(i.clientId))}</div>
       <div class="s">${esc(sub)} ${badge(k, l)}</div>
     </button>
     <div class="end"><span class="amt">${money(i.amount)}</span>
-    <button class="paybtn ${i.paid ? 'undo' : ''}" data-act="togglePaid" data-id="${i.id}">${i.paid ? 'Geri al' : 'Para geldi'}</button></div>
+    <button class="paybtn ${i.paid ? 'undo' : ''}" data-act="togglePaid" data-id="${i.id}">${i.paid ? 'Geri al' : 'Geldi olarak işaretle'}</button></div>
   </div>`;
 }
 function vFinans() {

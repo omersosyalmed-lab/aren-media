@@ -1279,6 +1279,8 @@ function settings() {
         <li>Alttaki <b>Paylaş</b> düğmesine (kare + yukarı ok) dokun.</li>
         <li><b>Ana Ekrana Ekle</b>’yi seç, sonra <b>Ekle</b>.</li>
       </ol>Veriler yalnızca bu telefonda saklanır. Telefon değişirse ya da Safari verileri silinirse kaybolmaması için düzenli <b>yedek al</b> (Dosyalar / iCloud Drive’a kaydet).</div>
+      <h2 class="sec">Uygulama</h2>
+      <div class="list menu"><button class="row" data-s="update"><div class="main"><div class="t">Güncellemeyi kontrol et</div><div class="s">Sürüm ${APP_VER}</div></div></button></div>
       <h2 class="sec">Tehlikeli alan</h2>
       <div class="list menu"><button class="row danger" data-s="wipe">${ic.trash}<div class="main"><div class="t">Tüm verileri sil</div></div></button></div>
     </div>`);
@@ -1288,6 +1290,7 @@ function settings() {
     if (!b) return;
     if (b.dataset.s === 'export') exportData();
     if (b.dataset.s === 'import') file.click();
+    if (b.dataset.s === 'update') checkUpdate(true);
     if (b.dataset.s === 'calAll') toast(calendarAll());
     if (b.dataset.s === 'badge') {
       const [s, txt] = badgeState();
@@ -1431,5 +1434,29 @@ render();
 
 if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
 }
+
+/* ---------------- güncelleme kontrolü ---------------- */
+const APP_VER = 14;
+async function hardRefresh() {
+  try { for (const r of await navigator.serviceWorker?.getRegistrations() || []) await r.update().catch(() => {}); } catch (e) {}
+  try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
+  location.replace(location.pathname + '?u=' + Date.now());
+}
+async function checkUpdate(manual) {
+  if (location.protocol === 'file:') return;
+  try {
+    const v = parseInt(await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text(), 10);
+    if (v > APP_VER) {
+      if (manual || sessionStorage.getItem('aren-upd') !== String(v)) {
+        sessionStorage.setItem('aren-upd', String(v));
+        toast('Yeni sürüm yükleniyor…');
+        setTimeout(hardRefresh, 600);
+      }
+    } else if (manual) toast(`Uygulama güncel ✓ (sürüm ${APP_VER})`);
+  } catch (e) { if (manual) toast('İnternet yok — güncelleme kontrol edilemedi'); }
+}
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+if (/[?&]u=/.test(location.search)) history.replaceState(null, '', location.pathname);

@@ -20,7 +20,7 @@
   --r: 16px;
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
-  --bar: #1d6b57;
+  --bar: #10427c;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {

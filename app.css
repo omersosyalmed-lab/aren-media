@@ -148,7 +148,7 @@ h2.sec button { text-transform: none; letter-spacing: 0; font-size: 15px; color:
 .progress i { display: block; height: 100%; background: var(--good); border-radius: 99px; }
 
 /* ---------- quick actions ---------- */
-.quick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 4px; }
+.quick { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-bottom: 4px; }
 .quick button {
   background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 14px;
   padding: 12px 4px 10px; display: flex; flex-direction: column; align-items: center; gap: 6px;

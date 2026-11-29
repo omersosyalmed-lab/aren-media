@@ -1,5 +1,5 @@
 // Önce ağ, çevrimdışıyken önbellek. Güncelleme yayınlarken CACHE sürümünü artır.
-const CACHE = 'aren-v4';
+const CACHE = 'aren-v5';
 const ASSETS = ['./', './index.html', './app.css', './app.js', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {

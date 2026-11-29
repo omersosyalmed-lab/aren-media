@@ -133,14 +133,13 @@ const addBtn = act => `<button class="icon-btn primary" data-act="${act}" aria-l
 
 /* ---------------- görünümler ---------------- */
 function vOzet() {
-  const p = curMonth();
-  const s = monthStats(p);
   const t = today();
-  const overdueInv = db.invoices.filter(i => !i.paid && i.dueDate && i.dueDate < t).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  const dueSoonInv = db.invoices.filter(i => !i.paid && i.dueDate && i.dueDate >= t && i.dueDate <= addDays(t, 7));
+  // Ödemesi beklenen faturalar: gecikenler + 30 gün içinde vadesi gelenler (vadesi girilmemişler en sonda)
+  const payments = db.invoices
+    .filter(i => !i.paid && (!i.dueDate || i.dueDate <= addDays(t, 30)))
+    .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
   const tasks = openTasks().filter(x => x.due && x.due <= addDays(t, 3)).sort((a, b) => a.due.localeCompare(b.due));
   const fu = followups().filter(m => m.nextDate <= addDays(t, 14));
-  const pct = s.billed ? Math.round((s.collected / s.billed) * 100) : 0;
   const now = new Date();
   const dateStr = `${now.getDate()} ${MONTHS[now.getMonth()]}, ${now.toLocaleDateString('tr-TR', { weekday: 'long' })}`;
 
@@ -156,37 +155,14 @@ function vOzet() {
     <button data-act="newClient">${ic.user}Müşteri</button>
     <button data-act="newTask">${ic.task}İş</button>
     <button data-act="newMeeting">${ic.chat}Görüşme</button>
-    <button data-act="newExpense">${ic.wallet}Gider</button>
     <button data-act="uploadReceipt">${ic.camera}Fiş</button>
   </div>
-  ${(() => {
-    const pm = addMonth(p, -1);
-    const has = db.expenses.some(e => (e.date || '').startsWith(pm)) || db.invoices.some(i => i.period === pm);
-    return has && !db.accSent?.[pm] ? `<button class="notice" data-act="accountant" data-v="${pm}">📤<span>${esc(fmtMonth(pm))} dökümü mali müşavire henüz gönderilmedi — hazırlamak için dokun</span></button>` : '';
-  })()}
-  ${pendingReceipts().length ? `<button class="notice blue" data-act="goReceipts">${ic.camera}<span>${pendingReceipts().length} fiş işlenmeyi bekliyor — tutar ve kalemini girmek için dokun</span></button>` : ''}
 
-  <h2 class="sec">${esc(fmtMonth(p))}</h2>
-  <div class="kpis">
-    <div class="card kpi wide" style="display:block">
-      <div style="display:flex;justify-content:space-between;align-items:flex-end">
-        <div><div class="l">Tahsil edilen</div><div class="v" style="color:var(--good)">${money(s.collected)}</div></div>
-        <div style="text-align:right"><div class="l">Kesilen fatura</div><div class="v" style="font-size:17px">${money(s.billed)}</div></div>
-      </div>
-      <div class="progress"><i style="width:${pct}%"></i></div>
-      <div class="h" style="margin-top:6px">Faturaların %${pct}'i ödendi</div>
-    </div>
-    <div class="card kpi ${s.pending ? 'warn' : ''}"><div class="l">Bekleyen</div><div class="v">${money(s.pending)}</div>${s.overdue ? `<div class="h" style="color:var(--bad)">${money(s.overdue)} gecikmiş</div>` : '<div class="h">vadesi gelmemiş</div>'}</div>
-    <div class="card kpi bad"><div class="l">Giderler</div><div class="v">${money(s.spent)}</div><div class="h">${s.exp.length} kalem</div></div>
-    <div class="card kpi wide ${s.net >= 0 ? 'good' : 'bad'}"><div><div class="l">Net (tahsilat − gider)</div><div class="v">${money(s.net)}</div></div><button class="btn soft" data-act="go" data-tab="finans">Finans</button></div>
-  </div>
-
-  ${overdueInv.length || dueSoonInv.length ? `
-  <h2 class="sec">Ödeme takibi</h2>
-  <div class="list">${[...overdueInv, ...dueSoonInv].map(invRow).join('')}</div>` : ''}
-
-  <h2 class="sec">Yaklaşan işler <button data-act="go" data-tab="isler">Tümü</button></h2>
+  <h2 class="sec">Yapılacak işler <button data-act="go" data-tab="isler">Tümü</button></h2>
   <div class="list">${tasks.length ? tasks.map(taskRow).join('') : empty('Önümüzdeki 3 gün için iş yok')}</div>
+
+  <h2 class="sec">Beklenen ödemeler <button data-act="go" data-tab="finans">Tümü</button></h2>
+  <div class="list">${payments.length ? payments.map(i => invRow(i)).join('') : empty('Bekleyen ödeme yok')}</div>
 
   <h2 class="sec">Takip edilecek görüşmeler <button data-act="go" data-tab="gorusmeler">Tümü</button></h2>
   <div class="list">${fu.length ? fu.map(followRow).join('') : empty('Planlanmış takip yok')}</div>
@@ -374,7 +350,7 @@ function invRow(i, showPeriod = false) {
   const [k, l] = invStatus(i);
   const sub = showPeriod
     ? `${fmtMonth(i.period)}${i.no ? ' · No ' + i.no : ''}`
-    : (i.paid ? `Ödendi ${relDate(i.paidDate)}` : `Vade ${relDate(i.dueDate)}`);
+    : (i.paid ? `Ödendi ${relDate(i.paidDate)}` : i.dueDate ? `Vade ${relDate(i.dueDate)}` : 'Vade girilmedi');
   return `<div class="row">
     <button class="main" style="text-align:left" data-act="editInvoice" data-id="${i.id}">
       <div class="t">${esc(showPeriod ? (i.note || 'Fatura') : clientName(i.clientId))}</div>

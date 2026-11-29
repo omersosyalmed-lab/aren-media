@@ -803,7 +803,8 @@ function expenseForm(e) {
       <div style="flex:1">
         <div style="font-weight:650">${pending ? 'Fiş bilgilerini gir' : 'Fiş / fatura görseli'}</div>
         <div class="hint" style="font-size:13px;color:var(--ink-3);margin:2px 0 10px">${pending ? 'Tutar, kalem ve tarihi girip kaydet; gider hesaplara eklenir.' : 'Fotoğraf çek ya da PDF seç'}</div>
-        <button type="button" class="btn soft" id="rpick">${e?.receiptId ? 'Değiştir' : '📷 Fiş ekle'}</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn soft" id="rpick">${e?.receiptId ? 'Değiştir' : '📷 Fiş ekle'}</button>
+        <button type="button" class="btn soft" id="rcrop" ${e?.receiptId && e.receiptType !== 'pdf' ? '' : 'hidden'}>✂️ Kırp</button></div>
         <input type="file" id="rfile" accept="image/*,application/pdf" hidden>
       </div></div>`,
     fields: [
@@ -835,6 +836,12 @@ function expenseForm(e) {
   hydrate(ov);
   const input = $('#rfile', ov);
   $('#rpick', ov).addEventListener('click', () => input.click());
+  const curImg = () => newFile ? (newFile.type === 'img' ? newFile.id : null) : (e?.receiptId && e.receiptType !== 'pdf' ? e.receiptId : null);
+  const refreshPrev = id => { $('#rprevBox', ov).innerHTML = receiptThumb({ receiptId: id, receiptType: 'img' }); hydrate(ov); };
+  $('#rcrop', ov).addEventListener('click', async () => {
+    const id = curImg(); if (!id) return;
+    if (await cropReceipt(id)) { refreshPrev(id); toast('Fiş kırpıldı ✓'); }
+  });
   input.addEventListener('change', async () => {
     const f = input.files[0]; if (!f) return;
     try {
@@ -843,6 +850,8 @@ function expenseForm(e) {
       $('#rprevBox', ov).innerHTML = receiptThumb({ receiptId: newFile.id, receiptType: newFile.type });
       hydrate(ov);
       $('#rpick', ov).textContent = 'Değiştir';
+      $('#rcrop', ov).hidden = newFile.type !== 'img';
+      if (newFile.type === 'img' && await cropReceipt(newFile.id)) refreshPrev(newFile.id);
     } catch (err) { toast('Fiş kaydedilemedi'); }
   });
 }
@@ -924,6 +933,87 @@ async function uploadReceipts(list) {
   st.tab = 'finans'; st.finF = 'gider'; st.clientId = null;
   render(); $('#main').scrollTo(0, 0);
   toast(n ? `${n} fiş yüklendi — bilgilerini istediğin zaman işle` : 'Fiş yüklenemedi');
+}
+/* ---------------- fiş kırpma ---------------- */
+function cropReceipt(id) {
+  return new Promise(async resolve => {
+    const f = await files.get(id).catch(() => null);
+    if (!f) { resolve(false); return; }
+    let src = URL.createObjectURL(f.blob), img;
+    const root = document.createElement('div');
+    root.className = 'cropper';
+    root.innerHTML = `<div class="crop-head"><button class="link" data-x="cancel">Vazgeç</button><b>Fişi kırp</b><button class="link strong" data-x="save">Bitti</button></div>
+      <div class="crop-stage"><div class="crop-wrap"><img alt="Fiş"><div class="crop-box"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div></div>
+      <div class="crop-foot"><button class="btn soft" data-x="rot">↻ Döndür</button><button class="btn soft" data-x="reset">Tümünü seç</button></div>`;
+    document.body.appendChild(root);
+    const wrap = $('.crop-wrap', root), box = $('.crop-box', root), el = $('img', root), stage = $('.crop-stage', root);
+    let W = 0, H = 0, r = { x: 0, y: 0, w: 0, h: 0 };
+    const MIN = 40;
+    const draw = () => Object.assign(box.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+    const layout = async () => {
+      img = await loadImg(src);
+      el.src = src;
+      const sw = stage.clientWidth - 24, sh = stage.clientHeight - 24;
+      const k = Math.min(sw / img.naturalWidth, sh / img.naturalHeight, 1.5);
+      W = Math.round(img.naturalWidth * k); H = Math.round(img.naturalHeight * k);
+      Object.assign(wrap.style, { width: W + 'px', height: H + 'px' });
+      const m = Math.round(Math.min(W, H) * 0.04);
+      r = { x: m, y: m, w: W - 2 * m, h: H - 2 * m }; draw();
+    };
+    let drag = null;
+    root.addEventListener('pointerdown', ev => {
+      const h = ev.target.dataset.h || (ev.target === box ? 'move' : null);
+      if (!h) return;
+      ev.preventDefault();
+      drag = { h, sx: ev.clientX, sy: ev.clientY, r0: { ...r } };
+      ev.target.setPointerCapture?.(ev.pointerId);
+    });
+    root.addEventListener('pointermove', ev => {
+      if (!drag) return;
+      ev.preventDefault();
+      const dx = ev.clientX - drag.sx, dy = ev.clientY - drag.sy, o = drag.r0;
+      let { x, y, w, h } = o;
+      if (drag.h === 'move') {
+        x = Math.min(Math.max(0, o.x + dx), W - o.w); y = Math.min(Math.max(0, o.y + dy), H - o.h);
+      } else {
+        let L = o.x, T = o.y, R = o.x + o.w, B = o.y + o.h;
+        if (drag.h.includes('w')) L = Math.min(Math.max(0, o.x + dx), R - MIN);
+        if (drag.h.includes('e')) R = Math.max(Math.min(W, R + dx), L + MIN);
+        if (drag.h.includes('n')) T = Math.min(Math.max(0, o.y + dy), B - MIN);
+        if (drag.h.includes('s')) B = Math.max(Math.min(H, B + dy), T + MIN);
+        x = L; y = T; w = R - L; h = B - T;
+      }
+      r = { x, y, w, h }; draw();
+    });
+    const end = () => { drag = null; };
+    root.addEventListener('pointerup', end); root.addEventListener('pointercancel', end);
+    const close = ok => { root.remove(); URL.revokeObjectURL(src); resolve(ok); };
+    root.addEventListener('click', async ev => {
+      const x = ev.target.closest('[data-x]')?.dataset.x;
+      if (!x) return;
+      if (x === 'cancel') close(false);
+      if (x === 'reset') { r = { x: 0, y: 0, w: W, h: H }; draw(); }
+      if (x === 'rot') {
+        const c = document.createElement('canvas');
+        c.width = img.naturalHeight; c.height = img.naturalWidth;
+        const g = c.getContext('2d'); g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(img, 0, 0);
+        const b = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.9));
+        URL.revokeObjectURL(src); src = URL.createObjectURL(b); await layout();
+      }
+      if (x === 'save') {
+        const k = img.naturalWidth / W;
+        const c = document.createElement('canvas');
+        c.width = Math.round(r.w * k); c.height = Math.round(r.h * k);
+        c.getContext('2d').drawImage(img, r.x * k, r.y * k, r.w * k, r.h * k, 0, 0, c.width, c.height);
+        const b = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.82));
+        if (!b) { toast('Kırpılamadı'); return; }
+        await files.set(id, { ...f, blob: b, type: 'image/jpeg' });
+        if (urlCache[id]) { URL.revokeObjectURL(urlCache[id]); delete urlCache[id]; }
+        close(true);
+      }
+    });
+    layout().catch(() => { toast('Görsel açılamadı'); close(false); });
+  });
 }
 const pendingReceipts = () => db.expenses.filter(e => e.pending).sort((a, b) => b.date.localeCompare(a.date));
 const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });

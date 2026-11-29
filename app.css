@@ -367,3 +367,20 @@ h2.sec button { text-transform: none; letter-spacing: 0; font-size: 15px; color:
 }
 .taxcalc { font-size: 13.5px; line-height: 1.5; color: var(--ink-2); background: var(--fill, rgba(127,127,127,.08)); border-radius: 12px; padding: 10px 12px; margin: -2px 0 14px; }
 .taxcalc b { color: var(--good); font-weight: 700; }
+/* fiş kırpma */
+.cropper { position: fixed; inset: 0; z-index: 100; background: #000; display: flex; flex-direction: column; color: #fff; touch-action: none; max-width: var(--app-w); margin: 0 auto; }
+.crop-head { display: flex; justify-content: space-between; align-items: center; padding: calc(var(--safe-t) + 10px) 16px 10px; }
+.crop-head .link { color: #fff; font-size: 16px; }
+.crop-head .link.strong { color: var(--accent); font-weight: 700; }
+.crop-stage { flex: 1; display: grid; place-items: center; overflow: hidden; }
+.crop-wrap { position: relative; }
+.crop-wrap img { width: 100%; height: 100%; display: block; pointer-events: none; -webkit-user-drag: none; }
+.crop-box { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 9999px rgba(0,0,0,.55); cursor: move; touch-action: none; }
+.crop-box i { position: absolute; width: 28px; height: 28px; border: 0 solid var(--accent); touch-action: none; }
+.crop-box i::after { content: ''; position: absolute; inset: -14px; }
+.crop-box i[data-h=nw] { left: -4px; top: -4px; border-width: 5px 0 0 5px; }
+.crop-box i[data-h=ne] { right: -4px; top: -4px; border-width: 5px 5px 0 0; }
+.crop-box i[data-h=sw] { left: -4px; bottom: -4px; border-width: 0 0 5px 5px; }
+.crop-box i[data-h=se] { right: -4px; bottom: -4px; border-width: 0 5px 5px 0; }
+.crop-foot { display: flex; gap: 10px; justify-content: center; padding: 12px 16px calc(var(--safe-b) + 14px); }
+.crop-foot .btn { background: #222; color: #fff; }

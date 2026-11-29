@@ -1529,7 +1529,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 
 /* ---------------- güncelleme kontrolü ---------------- */
-const APP_VER = 15;
+const APP_VER = 16;
 async function hardRefresh() {
   try { for (const r of await navigator.serviceWorker?.getRegistrations() || []) await r.update().catch(() => {}); } catch (e) {}
   try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}

@@ -63,7 +63,6 @@ body {
   -webkit-user-select: none; user-select: none;
 }
 input, textarea, select, .notes, .s.wrap { -webkit-user-select: text; user-select: text; }
-.statusbar { position: fixed; top: 0; left: 0; right: 0; height: var(--safe-t); background: var(--bar); z-index: 40; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 a { color: var(--accent); text-decoration: none; }
 
@@ -72,7 +71,7 @@ main {
   overflow-y: auto; overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: none;
-  padding: calc(var(--safe-t) + 14px) max(16px, calc((100% - 680px) / 2)) calc(var(--safe-b) + 96px);
+  padding: calc(var(--safe-t) + 12px) max(16px, calc((100% - 680px) / 2)) calc(var(--safe-b) + 80px);
 }
 
 /* ---------- headers ---------- */
@@ -263,7 +262,7 @@ h2.sec button { text-transform: none; letter-spacing: 0; font-size: 15px; color:
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
   display: grid; grid-template-columns: repeat(5, 1fr);
-  padding: 6px 4px calc(var(--safe-b) + 6px);
+  padding: 6px 4px max(var(--safe-b), 8px);
   background: color-mix(in srgb, var(--bg) 82%, transparent);
   -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px);
   border-top: 1px solid var(--line);

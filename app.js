@@ -115,7 +115,7 @@ const clientName = id => client(id)?.name || '—';
 const byId = (arr, id) => db[arr].find(x => x.id === id);
 
 function invStatus(i) {
-  if (i.paid) return ['good', 'Ödendi'];
+  if (i.paid) return ['good', 'Tahsil edildi'];
   if (i.dueDate && i.dueDate < today()) return ['bad', 'Gecikti'];
   return ['warn', 'Bekliyor'];
 }
@@ -187,8 +187,8 @@ function vOzet() {
   <h2 class="sec">Yapılacak işler <button data-act="go" data-tab="isler">Tümü</button></h2>
   <div class="list">${tasks.length ? tasks.map(taskRow).join('') : empty('Önümüzdeki 3 gün için iş yok')}</div>
 
-  <h2 class="sec">Beklenen ödemeler <button data-act="go" data-tab="finans">Tümü</button></h2>
-  <div class="list">${payments.length ? payments.map(i => invRow(i)).join('') : empty('Bekleyen ödeme yok')}</div>
+  <h2 class="sec">Firmalardan gelecek ödemeler <button data-act="go" data-tab="finans">Tümü</button></h2>
+  <div class="list">${payments.length ? payments.map(i => invRow(i)).join('') : empty('Bekleyen tahsilat yok')}</div>
 
   ${debtsDue.length ? `<h2 class="sec">Ödenecek borçlar <button data-act="go" data-tab="borclar">Tümü</button></h2>
   <div class="list">${debtsDue.map(debtRow).join('')}</div>` : ''}
@@ -381,14 +381,14 @@ function invRow(i, showPeriod = false) {
   const [k, l] = invStatus(i);
   const sub = showPeriod
     ? `${fmtMonth(i.period)}${i.no ? ' · No ' + i.no : ''}`
-    : (i.paid ? `Ödendi ${relDate(i.paidDate)}` : i.dueDate ? `Vade ${relDate(i.dueDate)}` : 'Vade girilmedi');
+    : (i.paid ? `Geldi ${relDate(i.paidDate)}` : i.dueDate ? `Vade ${relDate(i.dueDate)}` : 'Vade girilmedi');
   return `<div class="row">
     <button class="main" style="text-align:left" data-act="editInvoice" data-id="${i.id}">
       <div class="t">${esc(showPeriod ? (i.note || 'Fatura') : clientName(i.clientId))}</div>
       <div class="s">${esc(sub)} ${badge(k, l)}</div>
     </button>
     <div class="end"><span class="amt">${money(i.amount)}</span>
-    <button class="paybtn ${i.paid ? 'undo' : ''}" data-act="togglePaid" data-id="${i.id}">${i.paid ? 'Geri al' : 'Ödendi'}</button></div>
+    <button class="paybtn ${i.paid ? 'undo' : ''}" data-act="togglePaid" data-id="${i.id}">${i.paid ? 'Geri al' : 'Para geldi'}</button></div>
   </div>`;
 }
 function vFinans() {
@@ -762,7 +762,7 @@ function invoiceForm(i, preset = {}) {
         { name: 'dueDate', label: 'Son ödeme', type: 'date' },
       ] },
       { name: 'no', label: 'Fatura no', ph: 'İsteğe bağlı' },
-      { name: 'paid', label: 'Ödeme alındı', type: 'toggle' },
+      { name: 'paid', label: 'Para hesaba geldi', type: 'toggle' },
       { name: 'paidDate', label: 'Ödeme tarihi', type: 'date', hint: 'Boş bırakırsan bugün yazılır' },
       { name: 'note', label: 'Açıklama', ph: 'Örn. Aralık sosyal medya yönetimi' },
       CAL_FIELD('Son ödeme gününde iPhone Takvimi hatırlatır'),
@@ -953,7 +953,7 @@ function icsEvent({ id, title, date, time = '09:00', desc = '' }) {
 const calTask = t => ({ id: t.id, title: `İş: ${t.title}`, date: t.due || today(), time: '09:00', desc: [t.clientId ? 'Müşteri: ' + clientName(t.clientId) : '', t.notes].filter(Boolean).join('\n') });
 const calFollow = m => ({ id: m.id, title: `Takip: ${clientName(m.clientId)} – ${m.nextStep || 'görüşme'}`, date: m.nextDate, time: '10:00', desc: `Son görüşme (${fmtDate(m.date)}): ${m.summary || ''}` });
 const calDebt = x => ({ id: x.id, title: `Borç ödemesi: ${x.person} ${money(debtLeft(x))}`, date: x.due, time: '10:00', desc: `${x.note || 'Borç'}. Ödeyince uygulamada “Öde” ile işaretle.` });
-const calInvoice = i => ({ id: i.id, title: `Ödeme günü: ${clientName(i.clientId)} ${money(i.amount)}`, date: i.dueDate, time: '10:00', desc: `${fmtMonth(i.period)} faturası${i.no ? ' · No ' + i.no : ''}. Para geldiyse uygulamada “Ödendi” işaretle.` });
+const calInvoice = i => ({ id: i.id, title: `Tahsilat: ${clientName(i.clientId)} ${money(i.amount)} gelecek`, date: i.dueDate, time: '10:00', desc: `${fmtMonth(i.period)} faturası${i.no ? ' · No ' + i.no : ''}. Para geldiyse uygulamada “Para geldi”ye dokun.` });
 function calendarAdd(items, name = 'aren-hatirlatma.ics') {
   if (!items.length) return 'Takvime eklenecek kayıt yok';
   const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Aren Media//Takip//TR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
@@ -1298,7 +1298,7 @@ const acts = {
   togglePaid: d => {
     const i = byId('invoices', d.id);
     i.paid = !i.paid; i.paidDate = i.paid ? today() : '';
-    save(); render(); toast(i.paid ? `${money(i.amount)} tahsil edildi ✓` : 'Ödenmedi olarak işaretlendi');
+    save(); render(); toast(i.paid ? `${money(i.amount)} tahsil edildi ✓` : 'Para gelmedi olarak işaretlendi');
   },
   newExpense: () => expenseForm(null),
   newDebt: () => debtForm(null),

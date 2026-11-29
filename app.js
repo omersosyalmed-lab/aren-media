@@ -149,7 +149,10 @@ function vOzet() {
   }
 
   return `
-  ${header('Aren Media', dateStr, `<button class="icon-btn" data-act="settings" aria-label="Ayarlar">${ic.gear}</button>`)}
+  <header class="top brand">
+    <div class="brand-l"><img src="icons/icon-192.png?v=2" alt="Aren Media logosu" class="logo"><div><div class="sub">${esc(dateStr)}</div><h1>Aren Media</h1></div></div>
+    <div class="top-actions"><button class="icon-btn" data-act="settings" aria-label="Ayarlar">${ic.gear}</button></div>
+  </header>
   ${backup}
   <div class="quick">
     <button data-act="newClient">${ic.user}Müşteri</button>

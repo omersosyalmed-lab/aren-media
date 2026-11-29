@@ -16,6 +16,24 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png?v=2">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="stylesheet" href="app.css">
+<script>
+/* iPhone sayfayı "masaüstü sitesi" olarak açarsa (geniş sanal ekran + küçültme),
+   uygulamayı yeniden telefon genişliğine ölçekle; böylece her modda aynı görünür. */
+(function () {
+  function fit() {
+    var de = document.documentElement;
+    de.style.zoom = '';
+    var touch = (navigator.maxTouchPoints || 0) > 0;
+    var dev = Math.min(screen.width, screen.height);
+    var w = de.clientWidth || innerWidth;
+    if (touch && dev < 600 && w > dev * 1.15) de.style.zoom = (w / Math.min(screen.width, w)).toFixed(4);
+  }
+  fit();
+  addEventListener('resize', fit);
+  addEventListener('orientationchange', function () { setTimeout(fit, 300); });
+})();
+</script>
+
 </head>
 <body>
 <main id="main"></main>

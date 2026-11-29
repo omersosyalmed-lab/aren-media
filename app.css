@@ -21,6 +21,8 @@
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --bar: #10427c;
+  --app-w: 430px;
+  --bg-out: #e7e3db;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -44,6 +46,7 @@
     --blue-soft: #1c2640;
     --shadow: none;
     --bar: #121212;
+    --bg-out: #070707;
     color-scheme: dark;
   }
 }
@@ -51,7 +54,7 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 /* Sayfa sabit: tüm ekran uygulamaya ait, yalnızca içerik alanı kayar (esneme yok) */
 html, body {
-  margin: 0; background: var(--bg); color: var(--ink);
+  margin: 0; background: var(--bg-out); color: var(--ink);
   position: fixed; inset: 0; width: 100%; height: 100%;
   overflow: hidden; overscroll-behavior: none;
 }
@@ -71,7 +74,9 @@ main {
   overflow-y: auto; overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: none;
-  padding: calc(var(--safe-t) + 12px) max(16px, calc((100% - 680px) / 2)) calc(var(--safe-b) + 80px);
+  /* her ekranda telefon genişliğinde (iPhone 13 ≈ 390pt) ortalanmış tek sütun */
+  max-width: var(--app-w); margin: 0 auto; background: var(--bg);
+  padding: calc(var(--safe-t) + 12px) 16px calc(var(--safe-b) + 80px);
 }
 
 /* ---------- headers ---------- */
@@ -261,6 +266,7 @@ h2.sec button { text-transform: none; letter-spacing: 0; font-size: 15px; color:
 /* ---------- tab bar ---------- */
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  max-width: var(--app-w); margin: 0 auto;
   display: grid; grid-template-columns: repeat(5, 1fr);
   padding: 6px 4px max(var(--safe-b), 8px);
   background: color-mix(in srgb, var(--bg) 82%, transparent);
@@ -279,7 +285,7 @@ h2.sec button { text-transform: none; letter-spacing: 0; font-size: 15px; color:
   animation: fade .18s ease;
 }
 .sheet {
-  background: var(--bg); width: 100%; max-width: 680px; max-height: calc(100% - var(--safe-t) - 24px);
+  background: var(--bg); width: 100%; max-width: var(--app-w); max-height: calc(100% - var(--safe-t) - 24px);
   border-radius: 18px 18px 0 0; display: flex; flex-direction: column;
   animation: up .24s cubic-bezier(.2,.8,.2,1);
 }
@@ -353,3 +359,9 @@ h2.sec button { text-transform: none; letter-spacing: 0; font-size: 15px; color:
 .top.brand { align-items: center; }
 .brand-l { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .logo { width: 52px; height: 52px; border-radius: 13px; flex-shrink: 0; display: block; box-shadow: var(--shadow); }
+
+/* geniş ekranda sütunun kenarları belli olsun */
+@media (min-width: 480px) {
+  main { border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+  .tabbar { border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+}

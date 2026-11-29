@@ -106,7 +106,9 @@ function load() {
   try { return normalize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { return normalize({}); }
 }
 let db = load();
-function save() {
+function save(fromCloud) {
+  if (!fromCloud) db.updatedAt = Date.now();
+  if (!fromCloud) cloud.push();
   try { localStorage.setItem(KEY, JSON.stringify(db)); }
   catch (e) { toast('Kaydedilemedi! Depolama dolu olabilir.'); }
 }
@@ -167,7 +169,7 @@ function vOzet() {
   const dateStr = `${now.getDate()} ${MONTHS[now.getMonth()]}, ${now.toLocaleDateString('tr-TR', { weekday: 'long' })}`;
 
   let backup = '';
-  if (db.clients.length && (!db.lastBackup || db.lastBackup < addDays(t, -7))) {
+  if (!cloud.user && db.clients.length && (!db.lastBackup || db.lastBackup < addDays(t, -7))) {
     backup = `<button class="notice" data-act="settings">${ic.alert}<span>${db.lastBackup ? 'Son yedek ' + fmtDate(db.lastBackup) + '.' : 'Henüz yedek alınmadı.'} Verilerin yalnızca bu telefonda — yedek almak için dokun.</span></button>`;
   }
 
@@ -177,6 +179,7 @@ function vOzet() {
     <div class="top-actions"><button class="icon-btn" data-act="settings" aria-label="Ayarlar">${ic.gear}</button></div>
   </header>
   ${backup}
+  ${cloud.on && !cloud.user ? `<button class="notice blue" data-act="login">${ic.alert}<span>Buluta bağlı değil — giriş yapmak için dokun.</span></button>` : ''}
   <div class="quick">
     <button data-act="newClient">${ic.user}Müşteri</button>
     <button data-act="newTask">${ic.task}İş</button>
@@ -190,6 +193,7 @@ function vOzet() {
   <h2 class="sec">Firmalardan gelecek ödemeler <button data-act="go" data-tab="finans">Tümü</button></h2>
   <div class="list">${payments.length ? payments.map(i => invRow(i)).join('') : empty('Bekleyen tahsilat yok')}</div>
 
+  ${debtTotal() ? `<button class="card debtsum" data-act="go" data-tab="borclar"><span>Toplam borcun</span><b>${money(debtTotal())}</b></button>` : ''}
   ${debtsDue.length ? `<h2 class="sec">Ödenecek borçlar <button data-act="go" data-tab="borclar">Tümü</button></h2>
   <div class="list">${debtsDue.map(debtRow).join('')}</div>` : ''}
 
@@ -455,6 +459,7 @@ function vFinans() {
 /* ---------------- borçlar (kişi ve şahıslara) ---------------- */
 const debtPaid = x => sum(x.payments || [], 'amount');
 const debtLeft = x => Math.max(0, (+x.amount || 0) - debtPaid(x));
+const debtTotal = () => db.debts.reduce((a, x) => a + debtLeft(x), 0);
 function debtRow(x) {
   const left = debtLeft(x), done = left <= 0, paid = debtPaid(x);
   const late = !done && x.due && x.due < today();
@@ -1279,6 +1284,11 @@ function settings() {
         <li>Alttaki <b>Paylaş</b> düğmesine (kare + yukarı ok) dokun.</li>
         <li><b>Ana Ekrana Ekle</b>’yi seç, sonra <b>Ekle</b>.</li>
       </ol>Veriler yalnızca bu telefonda saklanır. Telefon değişirse ya da Safari verileri silinirse kaybolmaması için düzenli <b>yedek al</b> (Dosyalar / iCloud Drive’a kaydet).</div>
+      ${cloud.on ? `<h2 class="sec">Bulut</h2>
+      <div class="list menu">${cloud.user
+        ? `<div class="row"><div class="main"><div class="t">☁️ Bağlı — veriler otomatik kaydediliyor</div><div class="s">${esc(cloud.user.email || '')}</div></div></div>
+           <button class="row" data-s="logout"><div class="main"><div class="t">Çıkış yap</div></div></button>`
+        : `<button class="row" data-s="login"><div class="main"><div class="t">Giriş yap</div><div class="s">Verilerini her cihazda görmek için</div></div></button>`}</div>` : ''}
       <h2 class="sec">Uygulama</h2>
       <div class="list menu"><button class="row" data-s="update"><div class="main"><div class="t">Güncellemeyi kontrol et</div><div class="s">Sürüm ${APP_VER}</div></div></button></div>
       <h2 class="sec">Tehlikeli alan</h2>
@@ -1291,6 +1301,8 @@ function settings() {
     if (b.dataset.s === 'export') exportData();
     if (b.dataset.s === 'import') file.click();
     if (b.dataset.s === 'update') checkUpdate(true);
+    if (b.dataset.s === 'login') { closeSheet(); cloud.loginScreen(); }
+    if (b.dataset.s === 'logout' && confirm('Çıkış yapılsın mı? Veriler bulutta kalır, tekrar girişte geri gelir.')) cloud.logout();
     if (b.dataset.s === 'calAll') toast(calendarAll());
     if (b.dataset.s === 'badge') {
       const [s, txt] = badgeState();
@@ -1394,6 +1406,7 @@ const acts = {
     save(); render(); toast(i.paid ? `${money(i.amount)} tahsil edildi ✓` : 'Para gelmedi olarak işaretlendi');
   },
   newExpense: () => expenseForm(null),
+  login: () => cloud.loginScreen(),
   newDebt: () => debtForm(null),
   editDebt: d => debtForm(byId('debts', d.id)),
   payDebt: d => payDebtForm(byId('debts', d.id)),
@@ -1430,7 +1443,85 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#sheet-
 // gün değişirse (uygulama arka planda açık kaldıysa) yenile
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#sheet-root').firstChild) render(); });
 
+/* ---------------- bulut (Firebase) ---------------- */
+const cloud = {
+  on: !!window.FIREBASE_CONFIG, user: null, fb: null, ref: null, timer: null, unsub: null,
+  async init() {
+    if (!this.on) return;
+    try {
+      const V = '10.14.1', B = `https://www.gstatic.com/firebasejs/${V}/`;
+      const [app, auth, fs] = await Promise.all([import(B + 'firebase-app.js'), import(B + 'firebase-auth.js'), import(B + 'firebase-firestore.js')]);
+      const a = app.initializeApp(window.FIREBASE_CONFIG);
+      const au = auth.getAuth(a);
+      await auth.setPersistence(au, auth.browserLocalPersistence).catch(() => {});
+      this.fb = { auth, fs, au, db: fs.getFirestore(a) };
+      auth.onAuthStateChanged(au, u => {
+        this.user = u; this.unsub?.(); this.unsub = null;
+        if (u) { $('.login-screen')?.remove(); this.listen(); }
+        else this.loginScreen();
+        render();
+      });
+    } catch (e) { console.warn('bulut', e); }
+  },
+  listen() {
+    const { fs } = this.fb;
+    this.ref = fs.doc(this.fb.db, 'users', this.user.uid);
+    this.unsub = fs.onSnapshot(this.ref, snap => {
+      if (snap.metadata.hasPendingWrites) return;
+      const r = snap.exists() ? snap.data() : null;
+      const lt = db.updatedAt || 0;
+      if (!r) { this.push(true); return; }
+      if (r.updatedAt > lt) {
+        try { db = normalize(JSON.parse(r.data)); save(true); if (!$('#sheet-root').firstChild) render(); else updateBadge(); } catch (e) {}
+      } else if (r.updatedAt < lt) this.push(true);
+    }, err => console.warn('bulut dinleme', err));
+  },
+  push(now) {
+    if (!this.user || !this.ref) return;
+    clearTimeout(this.timer);
+    const go = () => this.fb.fs.setDoc(this.ref, { data: JSON.stringify(db), updatedAt: db.updatedAt || Date.now() })
+      .catch(e => { console.warn('bulut kayıt', e); toast('Buluta kaydedilemedi — internet gelince tekrar denenecek'); });
+    if (now) go(); else this.timer = setTimeout(go, 600);
+  },
+  loginScreen() {
+    if (!this.fb || $('.login-screen')) return;
+    const el = document.createElement('div');
+    el.className = 'login-screen';
+    el.innerHTML = `<form novalidate>
+      <img src="icons/icon-192.png?v=2" alt="" class="logo">
+      <h1>Aren Media</h1><p>Verilerine her cihazdan ulaşmak için giriş yap.</p>
+      <input name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" placeholder="E-posta" required>
+      <input name="pw" type="password" autocomplete="current-password" placeholder="Şifre" required>
+      <button class="btn primary block" type="submit">Giriş yap</button>
+      <div class="err" hidden></div>
+      <button type="button" class="link" data-reset>Şifremi unuttum</button>
+      ${db.clients.length ? '<button type="button" class="link" data-skip style="color:var(--ink-3)">Şimdilik girmeden devam et</button>' : ''}
+    </form>`;
+    document.body.appendChild(el);
+    const f = $('form', el), err = $('.err', el);
+    const show = m => { err.textContent = m; err.hidden = false; };
+    const msg = c => ({ 'auth/invalid-credential': 'E-posta ya da şifre yanlış.', 'auth/wrong-password': 'Şifre yanlış.', 'auth/user-not-found': 'Bu e-postayla kullanıcı yok.', 'auth/too-many-requests': 'Çok fazla deneme. Biraz sonra tekrar dene.', 'auth/network-request-failed': 'İnternet bağlantısı yok.', 'auth/invalid-email': 'E-posta geçersiz.' }[c] || 'Giriş yapılamadı (' + c + ')');
+    f.addEventListener('submit', async e => {
+      e.preventDefault(); err.hidden = true;
+      const b = $('button[type=submit]', f); b.disabled = true; b.textContent = 'Giriş yapılıyor…';
+      try { await this.fb.auth.signInWithEmailAndPassword(this.fb.au, f.email.value.trim(), f.pw.value); }
+      catch (x) { show(msg(x.code)); b.disabled = false; b.textContent = 'Giriş yap'; }
+    });
+    $('[data-reset]', el).addEventListener('click', async () => {
+      const m = f.email.value.trim(); if (!m) { show('Önce e-postanı yaz.'); return; }
+      try { await this.fb.auth.sendPasswordResetEmail(this.fb.au, m); show('Şifre yenileme bağlantısı e-postana gönderildi.'); } catch (x) { show(msg(x.code)); }
+    });
+    $('[data-skip]', el)?.addEventListener('click', () => el.remove());
+  },
+  async logout() {
+    this.unsub?.(); this.unsub = null; this.ref = null;
+    await this.fb.auth.signOut(this.fb.au).catch(() => {});
+    closeSheet();
+  },
+};
+
 render();
+cloud.init();
 
 if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
@@ -1438,7 +1529,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 
 /* ---------------- güncelleme kontrolü ---------------- */
-const APP_VER = 14;
+const APP_VER = 15;
 async function hardRefresh() {
   try { for (const r of await navigator.serviceWorker?.getRegistrations() || []) await r.update().catch(() => {}); } catch (e) {}
   try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}

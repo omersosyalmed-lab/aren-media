@@ -69,6 +69,16 @@ const STAGES = [
 ];
 const STAGE_L = Object.fromEntries(STAGES);
 const PRIO = [['yuksek', 'Yüksek'], ['orta', 'Orta'], ['dusuk', 'Düşük']];
+const REPEAT = [['', 'Tekrar yok'], ['daily', 'Her gün'], ['weekdays', 'Hafta içi her gün'], ['weekly', 'Her hafta'], ['monthly', 'Her ay']];
+const repLabel = r => (REPEAT.find(x => x[0] === r) || [])[1] || '';
+function nextDue(t) {
+  const base = t.due && t.due > today() ? t.due : today();
+  if (t.repeat === 'monthly') { const d = new Date(base + 'T12:00:00'); d.setMonth(d.getMonth() + 1); return toISO(d); }
+  if (t.repeat === 'weekly') return addDays(base, 7);
+  let n = addDays(base, 1);
+  if (t.repeat === 'weekdays') while ([0, 6].includes(new Date(n + 'T12:00:00').getDay())) n = addDays(n, 1);
+  return n;
+}
 const TASK_ST = [['todo', 'Yapılacak'], ['doing', 'Devam ediyor'], ['done', 'Bitti']];
 const MEET_T = [['Yüz yüze', 'Yüz yüze'], ['Telefon', 'Telefon'], ['Online', 'Online toplantı'], ['Mesaj', 'WhatsApp / Mesaj'], ['E-posta', 'E-posta']];
 const EXP_CAT = ['Kira', 'Maaş', 'Yazılım / Abonelik', 'Reklam bütçesi', 'Elektrik / İnternet / Telefon', 'Vergi / SGK', 'Muhasebe', 'Ekipman', 'Ulaşım', 'Yemek', 'Diğer'];
@@ -101,6 +111,15 @@ function normalize(d) {
   for (const k of ['clients', 'tasks', 'meetings', 'invoices', 'expenses', 'debts']) if (!Array.isArray(d[k])) d[k] = [];
   d.version = 1;
   return d;
+}
+const SEEDS = {
+  'dedinox-gunluk': d => d.clients.some(c => c.id === 'c-dedinox') && d.tasks.push({ id: 't-dedinox-gunluk', title: 'Dedinox günlük paylaşım', clientId: 'c-dedinox', due: today(), priority: 'yuksek', status: 'todo', repeat: 'daily', notes: '', createdAt: today() }),
+};
+function runSeeds() {
+  db.seeds = db.seeds || [];
+  let ch = false;
+  for (const k in SEEDS) if (!db.seeds.includes(k) && SEEDS[k](db)) { db.seeds.push(k); ch = true; }
+  if (ch) { save(); render(); }
 }
 function load() {
   try { return normalize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { return normalize({}); }
@@ -138,7 +157,7 @@ const openTasks = () => db.tasks.filter(t => t.status !== 'done');
 const followups = () => db.meetings.filter(m => m.nextDate && !m.nextDone).sort((a, b) => a.nextDate.localeCompare(b.nextDate));
 
 /* ---------------- durum ---------------- */
-const st = { tab: 'ozet', clientId: null, month: curMonth(), taskF: 'acik', clientF: 'tumu', finF: 'fatura', q: '' };
+const st = { tab: 'ozet', clientId: null, month: curMonth(), taskF: 'acik', clientF: 'tumu', finF: 'fatura', debtF: 'tumu', q: '' };
 try { const t = sessionStorage.getItem('aren-tab'); if (t) st.tab = t; } catch (e) {}
 
 /* ---------------- yardımcı UI ---------------- */
@@ -164,7 +183,10 @@ function vOzet() {
     .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
   const tasks = openTasks().filter(x => x.due && x.due <= addDays(t, 3)).sort((a, b) => a.due.localeCompare(b.due));
   const fu = followups().filter(m => m.nextDate <= addDays(t, 14));
-  const debtsDue = db.debts.filter(x => debtLeft(x) > 0 && x.due && x.due <= addDays(t, 30)).sort((a, b) => a.due.localeCompare(b.due));
+  // Yaklaşan borçlar (30 gün) önce; gecikmiş olanlar kalabalık yapmasın diye sayıyla gösterilir.
+  const debtsOpen = db.debts.filter(x => debtLeft(x) > 0 && x.due);
+  const debtsLate = debtsOpen.filter(x => x.due < t).length;
+  const debtsDue = debtsOpen.filter(x => x.due >= t && x.due <= addDays(t, 30)).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 6);
   const now = new Date();
   const dateStr = `${now.getDate()} ${MONTHS[now.getMonth()]}, ${now.toLocaleDateString('tr-TR', { weekday: 'long' })}`;
 
@@ -193,8 +215,8 @@ function vOzet() {
   <h2 class="sec">Firmalardan gelecek ödemeler <button data-act="go" data-tab="finans">Tümü</button></h2>
   <div class="list">${payments.length ? payments.map(i => invRow(i)).join('') : empty('Bekleyen tahsilat yok')}</div>
 
-  ${debtTotal() ? `<button class="card debtsum" data-act="go" data-tab="borclar"><span>Toplam borcun</span><b>${money(debtTotal())}</b></button>` : ''}
-  ${debtsDue.length ? `<h2 class="sec">Ödenecek borçlar <button data-act="go" data-tab="borclar">Tümü</button></h2>
+  ${debtTotal() ? `<button class="card debtsum" data-act="go" data-tab="borclar"><span>Toplam borcun${debtsLate ? ` <small style="color:var(--ink-2)">· ${debtsLate} kalemin vadesi geçmiş</small>` : ''}</span><b>${money(debtTotal())}</b></button>` : ''}
+  ${debtsDue.length ? `<h2 class="sec">Yaklaşan borç ödemeleri <button data-act="go" data-tab="borclar">Tümü</button></h2>
   <div class="list">${debtsDue.map(debtRow).join('')}</div>` : ''}
 
   <h2 class="sec">Takip edilecek görüşmeler <button data-act="go" data-tab="gorusmeler">Tümü</button></h2>
@@ -288,7 +310,7 @@ const taskSort = (a, b) => (a.status === 'done') - (b.status === 'done') || (a.d
 function taskRow(t) {
   const done = t.status === 'done';
   const late = !done && t.due && t.due < today();
-  const sub = [t.clientId ? clientName(t.clientId) : '', t.status === 'doing' ? 'Devam ediyor' : ''].filter(Boolean).join(' · ');
+  const sub = [t.clientId ? clientName(t.clientId) : '', t.repeat ? '🔁 ' + repLabel(t.repeat) : '', t.status === 'doing' ? 'Devam ediyor' : ''].filter(Boolean).join(' · ');
   return `<div class="row ${done ? 'done' : ''}">
     <button class="check ${done ? 'on' : ''}" data-act="toggleTask" data-id="${t.id}" aria-label="Tamamlandı">${ic.check}</button>
     <button class="main" style="text-align:left" data-act="editTask" data-id="${t.id}">
@@ -460,31 +482,76 @@ function vFinans() {
 const debtPaid = x => sum(x.payments || [], 'amount');
 const debtLeft = x => Math.max(0, (+x.amount || 0) - debtPaid(x));
 const debtTotal = () => db.debts.reduce((a, x) => a + debtLeft(x), 0);
+// Borç türleri: eski kayıtlarda tür yoksa "kişi / şahıs" sayılır.
+const DEBT_CAT = [['kisi', 'Kişi / şahıs'], ['vergi', 'Şirket vergileri'], ['trafik', 'Trafik cezaları'], ['mtv', 'Motorlu Taşıtlar Vergisi'], ['gecis', 'Köprü / otoyol geçişleri'], ['kyk', 'KYK borcu'], ['icra', 'İcra dosyaları'], ['diger', 'Diğer']];
+const DEBT_CAT_L = Object.fromEntries(DEBT_CAT);
+const debtCat = x => x.cat || 'kisi';
+const DEBT_SCOPE = [['', 'Belirtilmedi'], ['sirket', 'Şirket borcu'], ['kisisel', 'Kişisel borç']];
+const DEBT_F = [
+  ['tumu', 'Tümü', () => true],
+  ['sirket', 'Şirket', x => x.scope === 'sirket'],
+  ['kisisel', 'Kişisel', x => x.scope === 'kisisel'],
+  ['arac', 'Araç', x => !!x.plate],
+  ['kisi', 'Kişiler', x => debtCat(x) === 'kisi'],
+];
+// Bu türlerde borç varken araç muayeneye alınmaz (icra hariç).
+const MUAYENE_CATS = ['trafik', 'mtv', 'gecis'];
 function debtRow(x) {
   const left = debtLeft(x), done = left <= 0, paid = debtPaid(x);
   const late = !done && x.due && x.due < today();
-  const sub = [x.note, paid && !done ? `${money(paid)} ödendi` : '', done && x.payments?.length ? 'Kapandı ' + relDate(x.payments[x.payments.length - 1].date) : ''].filter(Boolean).join(' · ');
+  const kurum = debtCat(x) !== 'kisi' && x.note;
+  const split = x.principal != null && !paid ? `asıl ${money(x.principal)} + ${debtCat(x) === 'icra' ? 'masraf' : 'gecikme/ceza'} ${money(x.penalty)}` : '';
+  const sub = [kurum ? x.person : x.note, x.plate, split, paid && !done ? `${money(paid)} ödendi` : '', done && x.payments?.length ? 'Kapandı ' + relDate(x.payments[x.payments.length - 1].date) : ''].filter(Boolean).join(' · ');
   return `<div class="row ${done ? 'done' : ''}">
     <button class="main" style="text-align:left" data-act="editDebt" data-id="${x.id}">
-      <div class="t">${esc(x.person)}</div>
+      <div class="t">${esc(kurum ? x.note : x.person)}</div>
       <div class="s">${!done && x.due ? `<span class="badge ${late ? 'bad' : x.due <= addDays(today(), 7) ? 'warn' : ''}">${esc(relDate(x.due))}</span> ` : ''}${esc(sub)}</div>
     </button>
     <div class="end"><span class="amt" style="${done ? '' : 'color:var(--bad)'}">${money(done ? x.amount : left)}</span>
     ${done ? '' : `<button class="paybtn" data-act="payDebt" data-id="${x.id}">Öde</button>`}</div>
   </div>`;
 }
+const kvRow = (k, v, strong) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:3px 0"><span>${k}</span>${strong ? `<b style="color:var(--bad)">${v}</b>` : `<b>${v}</b>`}</div>`;
 function vBorclar() {
-  const open = db.debts.filter(x => debtLeft(x) > 0).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
-  const closed = db.debts.filter(x => debtLeft(x) <= 0).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  const total = open.reduce((a, x) => a + debtLeft(x), 0);
-  const byPerson = {};
-  open.forEach(x => { const k = x.person.trim(); byPerson[k] = (byPerson[k] || 0) + debtLeft(x); });
-  const people = Object.entries(byPerson).sort((a, b) => b[1] - a[1]);
+  const t = today();
+  const allOpen = db.debts.filter(x => debtLeft(x) > 0);
+  const flt = (DEBT_F.find(f => f[0] === st.debtF) || DEBT_F[0])[2];
+  const open = allOpen.filter(flt).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
+  const closed = db.debts.filter(x => debtLeft(x) <= 0 && flt(x)).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const left = arr => arr.reduce((a, x) => a + debtLeft(x), 0);
+  const total = left(allOpen);
+  const sirket = left(allOpen.filter(x => x.scope === 'sirket')), kisisel = left(allOpen.filter(x => x.scope === 'kisisel'));
+  const other = total - sirket - kisisel;
+
+  // Özet kartı: şirket / kişisel ayrımı
+  const summary = allOpen.length ? `<div class="card" style="padding:12px 14px;margin-bottom:14px">
+    ${sirket ? kvRow('Şirket borçları', money(sirket)) : ''}${kisisel ? kvRow('Kişisel borçlar', money(kisisel)) : ''}${other && (sirket || kisisel) ? kvRow('Diğer', money(other)) : ''}
+    <div style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px">${kvRow('Toplam', money(total), true)}</div></div>` : '';
+
+  // Araç muayenesi: plaka başına muayeneye engel borçlar
+  const plates = {};
+  allOpen.filter(x => x.plate && MUAYENE_CATS.includes(debtCat(x))).forEach(x => { (plates[x.plate] = plates[x.plate] || []).push(x); });
+  const muayene = Object.entries(plates).map(([p, arr]) => {
+    const soon = arr.filter(x => x.due && x.due >= t && x.due <= addDays(t, 10));
+    return `<div class="card" style="padding:12px 14px;margin-bottom:14px">
+      <div style="font-weight:700;margin-bottom:4px">${esc(p)} · muayene için ödenmesi gereken</div>
+      ${MUAYENE_CATS.map(c => { const v = left(arr.filter(x => debtCat(x) === c)); return v ? kvRow(esc(DEBT_CAT_L[c]), money(v)) : ''; }).join('')}
+      <div style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px">${kvRow('Toplam', money(left(arr)), true)}</div>
+      ${soon.length ? `<div class="help" style="margin-top:8px">⚠️ ${money(left(soon))} cezasız ödenebilir — son gün ${esc(fmtDate(soon.map(x => x.due).sort()[0]))}. Geç kalırsa ceza eklenir.</div>` : ''}
+    </div>`;
+  }).join('');
+
+  // Açık borçlar türe göre gruplu
+  const groups = DEBT_CAT.map(([k, l]) => [l, open.filter(x => debtCat(x) === k)]).filter(g => g[1].length);
+  const counts = Object.fromEntries(DEBT_F.map(([k, , f]) => [k, allOpen.filter(f).length]));
   return `
-  ${header('Borçlar', open.length ? `Toplam kalan borç ${money(total)}` : 'Kişi ve şahıslara olan borçlar', addBtn('newDebt'))}
-  ${people.length > 1 ? `<div class="card" style="padding:12px 14px;margin-bottom:14px">${people.map(([n, v]) => `<div style="display:flex;justify-content:space-between;padding:3px 0"><span>${esc(n)}</span><b>${money(v)}</b></div>`).join('')}</div>` : ''}
-  <h2 class="sec" style="margin-top:6px">Ödenecek</h2>
-  <div class="list">${open.length ? open.map(debtRow).join('') : empty('Açık borç yok. + ile ekle.')}</div>
+  ${header('Borçlar', allOpen.length ? `Toplam kalan borç ${money(total)}` : 'Kişi, kurum ve devlete olan borçlar', addBtn('newDebt'))}
+  ${summary}
+  ${st.debtF === 'tumu' || st.debtF === 'arac' || st.debtF === 'kisisel' ? muayene : ''}
+  ${allOpen.length ? `<div class="chips">${DEBT_F.filter(([k]) => k === 'tumu' || counts[k]).map(([k, l]) =>
+    `<button class="chip ${st.debtF === k ? 'on' : ''}" data-act="debtF" data-v="${k}">${l}<span class="n">${counts[k]}</span></button>`).join('')}</div>` : ''}
+  ${groups.length ? groups.map(([l, arr]) => `<h2 class="sec" style="margin-top:6px">${esc(l)} <span style="font-weight:600;color:var(--ink-2)">${money(left(arr))}</span></h2>
+  <div class="list">${arr.map(debtRow).join('')}</div>`).join('') : `<div class="list">${empty('Açık borç yok. + ile ekle.')}</div>`}
   ${closed.length ? `<h2 class="sec">Kapanan borçlar</h2><div class="list">${closed.map(debtRow).join('')}</div>` : ''}`;
 }
 function debtForm(x) {
@@ -496,18 +563,27 @@ function debtForm(x) {
     data: x || { date: today() },
     topHTML: hist,
     fields: [
-      { name: 'person', label: 'Kime borçlusun', req: true, ph: 'Ad Soyad' },
+      { type: 'row', fields: [
+        { name: 'cat', label: 'Borç türü', type: 'select', options: DEBT_CAT, def: 'kisi' },
+        { name: 'scope', label: 'Kimin borcu', type: 'select', options: DEBT_SCOPE },
+      ] },
+      { name: 'person', label: 'Kime borçlusun', req: true, ph: 'Ad Soyad veya kurum (örn. Üsküdar Vergi Dairesi)' },
       { type: 'row', fields: [
         { name: 'amount', label: 'Borç tutarı (₺)', type: 'money', req: true },
         { name: 'date', label: 'Alındığı tarih', type: 'date' },
       ] },
-      { name: 'due', label: 'Geri ödeme tarihi', type: 'date', hint: 'İsteğe bağlı; yaklaşınca Özet’te görünür' },
-      { name: 'note', label: 'Açıklama', ph: 'Örn. ekipman için borç' },
+      { name: 'due', label: 'Son ödeme / vade tarihi', type: 'date', hint: 'İsteğe bağlı; yaklaşınca Özet’te görünür' },
+      { name: 'note', label: 'Açıklama', ph: 'Örn. KDV 2026/09 veya ekipman için borç' },
+      { type: 'row', fields: [
+        { name: 'plate', label: 'Araç plakası', ph: 'Varsa, örn. 34ABC123' },
+        { name: 'ref', label: 'Belge / dosya no', ph: 'İsteğe bağlı' },
+      ] },
       CAL_FIELD('Geri ödeme gününde iPhone Takvimi hatırlatır'),
     ],
     onSave(o) {
       const cal = o.cal; delete o.cal;
       let rec = x, msg = 'Kaydedildi';
+      o.plate = (o.plate || '').toLocaleUpperCase('tr-TR').replace(/\s+/g, '');
       if (isNew) { rec = { id: uid(), payments: [], ...o }; db.debts.push(rec); msg = 'Borç eklendi'; }
       else Object.assign(x, o);
       if (cal) msg = (rec.due ? calendarAdd([calDebt(rec)]) : 'Takvim için geri ödeme tarihi gir') || msg;
@@ -687,6 +763,7 @@ function taskForm(t, preset = {}) {
         { name: 'due', label: 'Son tarih', type: 'date' },
         { name: 'priority', label: 'Öncelik', type: 'select', options: PRIO },
       ] },
+      { name: 'repeat', label: 'Tekrar', type: 'select', options: REPEAT, hint: 'Tekrar eden iş işaretlenince bitmez, bir sonraki güne geçer' },
       { name: 'status', label: 'Durum', type: 'select', options: TASK_ST },
       { name: 'notes', label: 'Notlar', type: 'textarea' },
       CAL_FIELD('Son tarihte iPhone Takvimi hatırlatır'),
@@ -1076,7 +1153,8 @@ function attentionCount() {
   return db.invoices.filter(i => !i.paid && i.dueDate && i.dueDate < t).length
     + db.tasks.filter(x => x.status !== 'done' && x.due && x.due <= t).length
     + db.meetings.filter(m => m.nextDate && !m.nextDone && m.nextDate <= t).length
-    + db.debts.filter(x => debtLeft(x) > 0 && x.due && x.due <= t).length;
+    // Vadesi çoktan geçmiş devlet borçları rozeti sürekli doldurmasın: kişi borçları + son 3 günün vadeleri
+    + db.debts.filter(x => debtLeft(x) > 0 && x.due && x.due <= t && (debtCat(x) === 'kisi' || x.due >= addDays(t, -3))).length;
 }
 function updateBadge() {
   if (!('setAppBadge' in navigator)) return;
@@ -1389,7 +1467,7 @@ const acts = {
   editClient: d => clientForm(client(d.id)),
   newTask: d => taskForm(null, d.client ? { clientId: d.client } : {}),
   editTask: d => taskForm(byId('tasks', d.id)),
-  toggleTask: d => { const t = byId('tasks', d.id); t.status = t.status === 'done' ? 'todo' : 'done'; t.doneAt = t.status === 'done' ? today() : ''; save(); render(); if (t.status === 'done') toast('Tamamlandı ✓'); },
+  toggleTask: d => { const t = byId('tasks', d.id); if (t.repeat && t.status !== 'done') { t.lastDone = today(); t.due = nextDue(t); t.status = 'todo'; save(); render(); return toast('Yapıldı ✓ Sıradaki: ' + relDate(t.due)); } t.status = t.status === 'done' ? 'todo' : 'done'; t.doneAt = t.status === 'done' ? today() : ''; save(); render(); if (t.status === 'done') toast('Tamamlandı ✓'); },
   newMeeting: d => meetingForm(null, d.client ? { clientId: d.client } : {}),
   editMeeting: d => meetingForm(byId('meetings', d.id)),
   followDone: d => {
@@ -1419,6 +1497,7 @@ const acts = {
   month: d => { st.month = addMonth(st.month, +d.v); render(); },
   clientF: d => { st.clientF = d.v; render(); },
   taskF: d => { st.taskF = d.v; render(); },
+  debtF: d => { st.debtF = d.v; render(); },
   finF: d => { st.finF = d.v; render(); },
 };
 
@@ -1474,6 +1553,7 @@ const cloud = {
       if (r.updatedAt > lt) {
         try { db = normalize(JSON.parse(r.data)); save(true); if (!$('#sheet-root').firstChild) render(); else updateBadge(); } catch (e) {}
       } else if (r.updatedAt < lt) this.push(true);
+      runSeeds();
     }, err => console.warn('bulut dinleme', err));
   },
   push(now) {
@@ -1529,7 +1609,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 
 /* ---------------- güncelleme kontrolü ---------------- */
-const APP_VER = 16;
+const APP_VER = 17;
 async function hardRefresh() {
   try { for (const r of await navigator.serviceWorker?.getRegistrations() || []) await r.update().catch(() => {}); } catch (e) {}
   try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}

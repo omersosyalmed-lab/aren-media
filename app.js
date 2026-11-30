@@ -114,6 +114,7 @@ function normalize(d) {
 }
 const SEEDS = {
   'dedinox-gunluk': d => d.clients.some(c => c.id === 'c-dedinox') && d.tasks.push({ id: 't-dedinox-gunluk', title: 'Dedinox günlük paylaşım', clientId: 'c-dedinox', due: today(), priority: 'yuksek', status: 'todo', repeat: 'daily', notes: '', createdAt: today() }),
+  'salacak-cekim-1203': d => d.clients.some(c => c.id === 'c-salacak') && d.tasks.push({ id: 't-salacak-cekim-1203', title: 'Salacak çekim', clientId: 'c-salacak', due: '2026-12-03', priority: 'yuksek', status: 'todo', notes: '', createdAt: today() }),
 };
 function runSeeds() {
   db.seeds = db.seeds || [];
@@ -1609,7 +1610,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 
 /* ---------------- güncelleme kontrolü ---------------- */
-const APP_VER = 17;
+const APP_VER = 18;
 async function hardRefresh() {
   try { for (const r of await navigator.serviceWorker?.getRegistrations() || []) await r.update().catch(() => {}); } catch (e) {}
   try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}

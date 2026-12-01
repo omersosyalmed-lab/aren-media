@@ -114,6 +114,7 @@ function normalize(d) {
 }
 const SEEDS = {
   'dedinox-gunluk': d => d.clients.some(c => c.id === 'c-dedinox') && d.tasks.push({ id: 't-dedinox-gunluk', title: 'Dedinox günlük paylaşım', clientId: 'c-dedinox', due: today(), priority: 'yuksek', status: 'todo', repeat: 'daily', notes: '', createdAt: today() }),
+  'limon33': d => !d.clients.some(c => /limon\s*33/i.test(c.name)) && d.clients.push({ id: 'c-limon33', name: 'Limon 33 Tantuni Restoranı', status: 'aktif', stage: 'anlasma', services: '', contact: '', phone: '', email: '', fee: 0, kdv: '20', tev: '', billingDay: 5, startDate: '', notes: 'Aylık ücret henüz girilmedi', createdAt: today() }),
   'salacak-cekim-1203': d => d.clients.some(c => c.id === 'c-salacak') && d.tasks.push({ id: 't-salacak-cekim-1203', title: 'Salacak çekim', clientId: 'c-salacak', due: '2026-12-03', priority: 'yuksek', status: 'todo', notes: '', createdAt: today() }),
 };
 function runSeeds() {
@@ -1610,7 +1611,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 
 /* ---------------- güncelleme kontrolü ---------------- */
-const APP_VER = 18;
+const APP_VER = 19;
 async function hardRefresh() {
   try { for (const r of await navigator.serviceWorker?.getRegistrations() || []) await r.update().catch(() => {}); } catch (e) {}
   try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}

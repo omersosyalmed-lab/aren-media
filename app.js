@@ -158,6 +158,14 @@ const SEEDS = {
     if (!c) { c = { id: 'c-guvenmusluk', name: 'Güven Musluk', status: 'aktif', stage: 'anlasma', services: 'Reklam yönetimi', contact: '', phone: '', email: '', fee: 0, kdv: '20', tev: '', billingDay: 5, startDate: '', notes: 'Reklam hesapları kuruldu. Ücret henüz girilmedi.', createdAt: today() }; d.clients.push(c); }
     return d.tasks.push({ id: 't-guven-arama', title: 'Telefon araması reklamı kur ve aktif et', clientId: c.id, due: '2026-12-03', priority: 'yuksek', status: 'todo', notes: 'Reklam hesapları kuruldu.\n1. Arama hedefli kampanyayı kur (telefon numarası, bölge, bütçe)\n2. Reklam metni ve görseli\n3. Reklamları aktif et\n4. İlk günlerde gelen aramaları kontrol et', createdAt: today() });
   },
+  'dedinox-haftalik': d => {
+    if (!d.clients.some(c => c.id === 'c-dedinox')) return false;
+    d.tasks = d.tasks.filter(t => t.id !== 't-dedinox-gunluk');
+    const T = (id, title, due, notes) => d.tasks.push({ id: 't-dnx-' + id, title, clientId: 'c-dedinox', due, priority: 'orta', status: 'todo', repeat: 'weekly', notes, createdAt: today() });
+    T('video', 'Dedinox çarşamba video', '2026-12-02', 'Her çarşamba 1 video');
+    T('post2', 'Dedinox cuma post', '2026-12-04', 'Her cuma 1 post');
+    return T('post1', 'Dedinox pazartesi post', '2026-12-07', 'Her pazartesi 1 post');
+  },
   'salacak-cekim-1203': d => d.clients.some(c => c.id === 'c-salacak') && d.tasks.push({ id: 't-salacak-cekim-1203', title: 'Salacak çekim', clientId: 'c-salacak', due: '2026-12-03', priority: 'yuksek', status: 'todo', notes: '', createdAt: today() }),
 };
 function runSeeds() {
@@ -1654,7 +1662,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 
 /* ---------------- güncelleme kontrolü ---------------- */
-const APP_VER = 25;
+const APP_VER = 26;
 async function hardRefresh() {
   try { for (const r of await navigator.serviceWorker?.getRegistrations() || []) await r.update().catch(() => {}); } catch (e) {}
   try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}

@@ -153,6 +153,11 @@ const SEEDS = {
     if (!c) { c = { id: 'c-sege', name: 'Sege Studio', status: 'aktif', stage: 'anlasma', services: 'Logo tasarımı', contact: '', phone: '', email: '', fee: 0, kdv: '20', tev: '', billingDay: 5, startDate: '', notes: 'Ücret henüz girilmedi', createdAt: today() }; d.clients.push(c); }
     return d.tasks.push({ id: 't-sege-logo', title: 'Sege Studio logo tasarımı', clientId: c.id, due: '2026-12-09', priority: 'orta', status: 'todo', notes: '', createdAt: today() });
   },
+  'guven-musluk': d => {
+    let c = d.clients.find(x => /güven\s*musluk/i.test(x.name));
+    if (!c) { c = { id: 'c-guvenmusluk', name: 'Güven Musluk', status: 'aktif', stage: 'anlasma', services: 'Reklam yönetimi', contact: '', phone: '', email: '', fee: 0, kdv: '20', tev: '', billingDay: 5, startDate: '', notes: 'Reklam hesapları kuruldu. Ücret henüz girilmedi.', createdAt: today() }; d.clients.push(c); }
+    return d.tasks.push({ id: 't-guven-arama', title: 'Telefon araması reklamı kur ve aktif et', clientId: c.id, due: '2026-12-03', priority: 'yuksek', status: 'todo', notes: 'Reklam hesapları kuruldu.\n1. Arama hedefli kampanyayı kur (telefon numarası, bölge, bütçe)\n2. Reklam metni ve görseli\n3. Reklamları aktif et\n4. İlk günlerde gelen aramaları kontrol et', createdAt: today() });
+  },
   'salacak-cekim-1203': d => d.clients.some(c => c.id === 'c-salacak') && d.tasks.push({ id: 't-salacak-cekim-1203', title: 'Salacak çekim', clientId: 'c-salacak', due: '2026-12-03', priority: 'yuksek', status: 'todo', notes: '', createdAt: today() }),
 };
 function runSeeds() {
@@ -1649,7 +1654,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 
 /* ---------------- güncelleme kontrolü ---------------- */
-const APP_VER = 24;
+const APP_VER = 25;
 async function hardRefresh() {
   try { for (const r of await navigator.serviceWorker?.getRegistrations() || []) await r.update().catch(() => {}); } catch (e) {}
   try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}

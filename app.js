@@ -120,6 +120,19 @@ const SEEDS = {
     if (!c) { c = { id: 'c-tornado', name: 'Tornado', status: 'aday', stage: 'yeni', services: 'Pazarlama araştırması', contact: '', phone: '', email: '', fee: 0, kdv: '20', tev: '', billingDay: 5, startDate: '', notes: '', createdAt: today() }; d.clients.push(c); }
     return d.tasks.push({ id: 't-tornado-arastirma', title: 'Tornado pazarlama araştırması', clientId: c.id, due: today(), priority: 'orta', status: 'todo', notes: '', createdAt: today() });
   },
+  'salacak-plan-1202': d => {
+    if (!d.clients.some(c => c.id === 'c-salacak')) return false;
+    const T = (id, title, due, o = {}) => d.tasks.push({ id: 't-sal-' + id, title, clientId: 'c-salacak', due, priority: 'orta', status: 'todo', notes: '', createdAt: today(), ...o });
+    T('video', 'Acil video: editle, onaya gönder, paylaş', '2026-12-02', { priority: 'yuksek', notes: '1. Videoyu editle (kurgu, müzik, yazı)\n2. Restorana onaya gönder\n3. Paylaşıma al' });
+    T('qrmenu', 'QR kod menü hazırla', '2026-12-09', { priority: 'yuksek', notes: '1. Ürün, fiyat ve kategori listesini restorandan al\n2. Ürün fotoğraflarını hazırla (gerekirse çekim planla)\n3. Dijital menü sayfasını hazırla\n4. QR kod ve masa kartı / sticker tasarımı\n5. Restoranla kontrol et, yayına al' });
+    T('reels', 'Haftalık reels', '2026-12-03', { repeat: 'weekly', notes: 'Her hafta 1 reels' });
+    T('post2', 'Haftalık post (2/2)', '2026-12-05', { repeat: 'weekly', notes: 'Her hafta 2 post — ikincisi' });
+    T('post1', 'Haftalık post (1/2)', '2026-12-08', { repeat: 'weekly', notes: 'Her hafta 2 post — birincisi' });
+    T('reklamrapor', 'Aylık reklam raporu (geçen ay)', '2027-01-01', { repeat: 'monthly', priority: 'yuksek', notes: 'Toplam reklam harcaması, erişim, tıklama, mesaj/arama. Restorana gönder.' });
+    T('sosyalrapor', 'Aylık sosyal medya raporu (geçen ay)', '2027-01-01', { repeat: 'monthly', notes: 'Takipçi artışı, erişim, etkileşim, en iyi paylaşımlar. Restorana gönder.' });
+    T('satisrapor', 'Aylık menü satış raporu (geçen ay)', '2027-01-01', { repeat: 'monthly', notes: 'Restorandan kasa/adisyon satış raporunu iste. Toplam satış, en çok ve en az satan ürünler. Restoranla paylaş.' });
+    return T('menuopt', 'QR menü optimizasyonu', '2027-01-05', { repeat: 'monthly', notes: 'Satış raporuna göre: az satan ürünleri öne çıkar, yan ürün önerileri ekle (içecek, tatlı, ek porsiyon). Önceki ayla karşılaştır.' });
+  },
   'salacak-cekim-1203': d => d.clients.some(c => c.id === 'c-salacak') && d.tasks.push({ id: 't-salacak-cekim-1203', title: 'Salacak çekim', clientId: 'c-salacak', due: '2026-12-03', priority: 'yuksek', status: 'todo', notes: '', createdAt: today() }),
 };
 function runSeeds() {
@@ -1616,7 +1629,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 
 /* ---------------- güncelleme kontrolü ---------------- */
-const APP_VER = 20;
+const APP_VER = 21;
 async function hardRefresh() {
   try { for (const r of await navigator.serviceWorker?.getRegistrations() || []) await r.update().catch(() => {}); } catch (e) {}
   try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}

@@ -166,6 +166,13 @@ const SEEDS = {
     T('post2', 'Dedinox cuma post', '2026-12-04', 'Her cuma 1 post');
     return T('post1', 'Dedinox pazartesi post', '2026-12-07', 'Her pazartesi 1 post');
   },
+  'dedinox-aylik': d => {
+    if (!d.clients.some(c => c.id === 'c-dedinox')) return false;
+    const T = (id, title, notes) => d.tasks.push({ id: 't-dnx-' + id, title, clientId: 'c-dedinox', due: '2027-01-01', priority: 'yuksek', status: 'todo', repeat: 'monthly', notes, createdAt: today() });
+    T('reklamrapor', 'Dedinox aylık reklam raporu (geçen ay)', 'Toplam reklam harcaması, erişim, tıklama, satın alma, reklam başına satış maliyeti. Kurumsal rapor formatında hazırla, Dedinox’a gönder.');
+    T('sosyalrapor', 'Dedinox aylık sosyal medya raporu (geçen ay)', 'Takipçi artışı, erişim, etkileşim, en iyi paylaşımlar (12 paylaşım: 4 video + 8 post). Kurumsal rapor formatında hazırla.');
+    return T('satisrapor', 'Dedinox aylık e-ticaret satış raporu (geçen ay)', 'Shopify: sipariş sayısı, ciro, en çok satan ürünler, yarım kalan ödemeler, 3 taksit kullanımı. Kurumsal rapor formatında hazırla.');
+  },
   'salacak-cekim-1203': d => d.clients.some(c => c.id === 'c-salacak') && d.tasks.push({ id: 't-salacak-cekim-1203', title: 'Salacak çekim', clientId: 'c-salacak', due: '2026-12-03', priority: 'yuksek', status: 'todo', notes: '', createdAt: today() }),
 };
 function runSeeds() {
@@ -1662,7 +1669,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 
 /* ---------------- güncelleme kontrolü ---------------- */
-const APP_VER = 26;
+const APP_VER = 27;
 async function hardRefresh() {
   try { for (const r of await navigator.serviceWorker?.getRegistrations() || []) await r.update().catch(() => {}); } catch (e) {}
   try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}

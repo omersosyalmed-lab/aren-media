@@ -178,6 +178,7 @@ const SEEDS = {
     if (!c) { c = { id: 'c-tavus', name: 'Tavus Halı', status: 'aktif', stage: 'anlasma', services: 'SEO – web sitesini Google ilk sayfaya çıkarma', contact: '', phone: '', email: '', fee: 0, kdv: '20', tev: '', billingDay: 5, startDate: '', notes: 'Hedef: web sitesini Google aramalarında ilk sayfaya çıkarmak. Ücret henüz girilmedi.', createdAt: today() }; d.clients.push(c); }
     return d.tasks.push({ id: 't-tavus-seo', title: 'Tavus Halı SEO çalışması (Google ilk sayfa)', clientId: c.id, due: '2026-12-09', priority: 'orta', status: 'todo', notes: '1. Web sitesinin mevcut durumunu incele (hız, mobil, teknik hatalar)\n2. Hedef anahtar kelimeleri belirle (ör. bölge + halı türleri)\n3. Google Search Console ve Google İşletme Profili kontrolü\n4. Sayfa başlıkları, açıklamalar ve içerik düzenlemesi\n5. Aylık sıralama takibi', createdAt: today() });
   },
+  'mahmut-abi': d => !d.clients.some(x => /mahmut/i.test(x.name)) && d.clients.push({ id: 'c-mahmut', name: 'Mahmut Abi (Afrika)', status: 'aday', stage: 'yeni', services: 'Reklam', contact: 'Mahmut', phone: '', email: '', fee: 0, kdv: '20', tev: '', billingDay: 5, startDate: '', notes: 'Afrika’da iş yapıyor. Reklamlarını çıkacağız. Henüz bir iş yapılmadı, aklımızda olsun.', createdAt: today() }),
   'salacak-cekim-1203': d => d.clients.some(c => c.id === 'c-salacak') && d.tasks.push({ id: 't-salacak-cekim-1203', title: 'Salacak çekim', clientId: 'c-salacak', due: '2026-12-03', priority: 'yuksek', status: 'todo', notes: '', createdAt: today() }),
 };
 function runSeeds() {
@@ -1674,7 +1675,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 
 /* ---------------- güncelleme kontrolü ---------------- */
-const APP_VER = 28;
+const APP_VER = 29;
 async function hardRefresh() {
   try { for (const r of await navigator.serviceWorker?.getRegistrations() || []) await r.update().catch(() => {}); } catch (e) {}
   try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}

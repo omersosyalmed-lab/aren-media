@@ -148,6 +148,11 @@ const SEEDS = {
     T('pansiyon', 'Pansiyon hizmeti reklamı hazırla ve yayına al', '2026-12-05', { priority: 'yuksek', notes: '1. Reklam görseli / videosu\n2. Reklam metni ve hedef kitle\n3. Bütçe onayı\n4. Yayına al' });
     return T('web', 'Web sitesi son gelişmeleri takip et', '2026-12-04', { repeat: 'weekly', notes: 'Her hafta web sitesi çalışmasının durumunu kontrol et' });
   },
+  'sege-studio': d => {
+    let c = d.clients.find(x => /sege/i.test(x.name));
+    if (!c) { c = { id: 'c-sege', name: 'Sege Studio', status: 'aktif', stage: 'anlasma', services: 'Logo tasarımı', contact: '', phone: '', email: '', fee: 0, kdv: '20', tev: '', billingDay: 5, startDate: '', notes: 'Ücret henüz girilmedi', createdAt: today() }; d.clients.push(c); }
+    return d.tasks.push({ id: 't-sege-logo', title: 'Sege Studio logo tasarımı', clientId: c.id, due: '2026-12-09', priority: 'orta', status: 'todo', notes: '', createdAt: today() });
+  },
   'salacak-cekim-1203': d => d.clients.some(c => c.id === 'c-salacak') && d.tasks.push({ id: 't-salacak-cekim-1203', title: 'Salacak çekim', clientId: 'c-salacak', due: '2026-12-03', priority: 'yuksek', status: 'todo', notes: '', createdAt: today() }),
 };
 function runSeeds() {
@@ -1644,7 +1649,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 
 /* ---------------- güncelleme kontrolü ---------------- */
-const APP_VER = 23;
+const APP_VER = 24;
 async function hardRefresh() {
   try { for (const r of await navigator.serviceWorker?.getRegistrations() || []) await r.update().catch(() => {}); } catch (e) {}
   try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}

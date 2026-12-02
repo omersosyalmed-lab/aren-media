@@ -1,6 +1,6 @@
 // Önce ağ, çevrimdışıyken önbellek. Güncelleme yayınlarken CACHE sürümünü artır.
-const CACHE = 'aren-v23';
-const ASSETS = ['./', './index.html', './app.css?v=23', './app.js?v=23', './manifest.webmanifest', './icons/icon-180.png?v=2', './icons/icon-192.png', './icons/icon-512.png'];
+const CACHE = 'aren-v24';
+const ASSETS = ['./', './index.html', './app.css?v=24', './app.js?v=24', './manifest.webmanifest', './icons/icon-180.png?v=2', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));

@@ -140,6 +140,14 @@ const SEEDS = {
     set('post2', 'Cuma post', '2026-12-04', 'Her cuma 1 post');
     return true;
   },
+  'vadi-1202': d => {
+    if (!d.clients.some(c => c.id === 'c-vadi')) return false;
+    const T = (id, title, due, o = {}) => d.tasks.push({ id: 't-vadi-' + id, title, clientId: 'c-vadi', due, priority: 'orta', status: 'todo', notes: '', createdAt: today(), ...o });
+    T('mail', 'E-posta hesabı aç (çok acil)', '2026-12-02', { priority: 'yuksek' });
+    T('brif', 'Hüseyin Bey ile çekim brifini paylaş', '2026-12-03', { priority: 'yuksek' });
+    T('pansiyon', 'Pansiyon hizmeti reklamı hazırla ve yayına al', '2026-12-05', { priority: 'yuksek', notes: '1. Reklam görseli / videosu\n2. Reklam metni ve hedef kitle\n3. Bütçe onayı\n4. Yayına al' });
+    return T('web', 'Web sitesi son gelişmeleri takip et', '2026-12-04', { repeat: 'weekly', notes: 'Her hafta web sitesi çalışmasının durumunu kontrol et' });
+  },
   'salacak-cekim-1203': d => d.clients.some(c => c.id === 'c-salacak') && d.tasks.push({ id: 't-salacak-cekim-1203', title: 'Salacak çekim', clientId: 'c-salacak', due: '2026-12-03', priority: 'yuksek', status: 'todo', notes: '', createdAt: today() }),
 };
 function runSeeds() {
@@ -1636,7 +1644,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 
 /* ---------------- güncelleme kontrolü ---------------- */
-const APP_VER = 22;
+const APP_VER = 23;
 async function hardRefresh() {
   try { for (const r of await navigator.serviceWorker?.getRegistrations() || []) await r.update().catch(() => {}); } catch (e) {}
   try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
